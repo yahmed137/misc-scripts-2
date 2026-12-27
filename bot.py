@@ -3242,43 +3242,46 @@ def _spread(levels, lo, hi, gap):
     return out
 
 
+def _pick_levels(levels, last, above, vis_lo, vis_hi, min_gap=.012, n=3):
+    """Nearest `n` levels on one side of price, inside the visible range, at least `min_gap` (fraction of price) apart."""
+    cand = sorted([v for v in levels if (last < v <= vis_hi if above else vis_lo <= v < last)], key=lambda v: abs(v - last))
+    out = []
+    for v in cand:
+        if all(abs(v - o) / last >= min_gap for o in out): out.append(v)
+        if len(out) >= n: break
+    return out
+
+
 def make_main_chart(d, sup=None, res=None):
-    """Price chart with support/resistance zones.
-    Rules: only levels inside the visible price range; nearest 4 on each side of the last close;
-    each level starts at the last bar that actually touched it; tag sits exactly on the level
-    (only nudged when two tags would overlap) and shows the % distance from the last close."""
-    d = d.tail(150).copy(); N = len(d); x = np.arange(N)
-    fig, a, b = _price_axes((_CW_, 5.2)); _candles(a, d)
+    """Price chart + support/resistance.  Full-width horizontal lines at the exact level, a compact tag on the
+    right edge (nudged only if two tags collide), y-range focused on the recent candles so levels are readable."""
+    d = d.tail(110).copy(); N = len(d); x = np.arange(N)
+    fig, a, b = _price_axes((_CW_, 4.7)); _candles(a, d)
     for col, clr in (('SMA7', C_GRN), ('SMA20', C_BLUE), ('SMA50', C_DN), ('SMA200', C_BRN)):
         if col in d and d[col].notna().sum() > 5: a.plot(x, d[col].values, color=clr, lw=LW, zorder=5, label=col.replace('SMA', 'SMA '))
     lo, hi = float(d['Low'].min()), float(d['High'].max()); span = hi - lo; last = float(d['Close'].iloc[-1])
-    vis_lo, vis_hi = lo - span * .06, hi + span * .06
-    ress = sorted([r for r in (res or []) if last < r <= vis_hi])[:4]
-    sups = sorted([s_ for s_ in (sup or []) if vis_lo <= s_ < last], reverse=True)[:4]
-    lv = [(r, C_DN, f'R{i+1}') for i, r in enumerate(ress)] + [(s_, C_UP, f'S{i+1}') for i, s_ in enumerate(sups)]
-    ymin = min([lo] + [t[0] for t in lv]); ymax = max([hi] + [t[0] for t in lv]); pad = (ymax - ymin) * .05
+    vis_lo, vis_hi = lo - span * .05, hi + span * .05
+    ress = _pick_levels(res or [], last, True, vis_lo, vis_hi); sups = _pick_levels(sup or [], last, False, vis_lo, vis_hi)
+    lv = [(r, C_DN, f'R{i+1}') for i, r in enumerate(sorted(ress))] + [(s_, C_UP, f'S{i+1}') for i, s_ in enumerate(sorted(sups, reverse=True))]
+    ymin = min([lo] + [t[0] for t in lv]); ymax = max([hi] + [t[0] for t in lv]); pad = (ymax - ymin) * .06
     a.set_ylim(ymin - pad, ymax + pad)
-    H = d['High'].values; L = d['Low'].values; band = span * .004
     for v, clr, nm in lv:
-        touched = np.where((L <= v + band) & (H >= v - band))[0]
-        x0 = int(touched[-1]) if len(touched) else 0
-        a.fill_between([x0, N - 1], v - band, v + band, color=clr, alpha=.12, lw=0, zorder=1)
-        a.hlines(v, x0, N - 1, colors=clr, lw=.7, zorder=2)
+        a.axhline(v, color=clr, lw=.8, zorder=2)
+        a.axhspan(v - span * .003, v + span * .003, color=clr, alpha=.10, lw=0, zorder=1)
     a.axhline(last, color=C_INK, lw=.5, ls=(0, (2, 2)), alpha=.7, zorder=2)
-    # tags: exact y, nudge only on collision
-    allv = sorted([(v, clr, nm) for v, clr, nm in lv] + [(last, C_INK, 'now')], key=lambda t: t[0])
-    gap = (ymax - ymin + 2 * pad) * .042; ys = [t[0] for t in allv]
+    allv = sorted(lv + [(last, C_INK, 'now')], key=lambda t: t[0])
+    gap = (ymax - ymin + 2 * pad) * .045; ys = [t[0] for t in allv]
     for k in range(1, len(ys)):
         if ys[k] - ys[k - 1] < gap: ys[k] = ys[k - 1] + gap
     for (v, clr, nm), y in zip(allv, ys):
-        txt = f'{last:.2f}' if nm == 'now' else f'{nm}  {v:.2f}  ({(v / last - 1) * 100:+.1f}%)'
-        _tag(a, N + .8, y, txt, clr, 8.2)
-        if abs(y - v) > 1e-9: a.plot([N - 1, N + .6], [v, y], color=clr, lw=.5, clip_on=False)
-    _theme(a); _price_fmt(a); a.tick_params(labelbottom=False); a.set_xlim(-1, N + .5)
-    _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N + .5)
+        _tag(a, N - .2, y, f'{last:.2f}' if nm == 'now' else f'{nm}  {v:.2f}', clr, 8.6)
+    _theme(a, right_axis=False); _price_fmt(a); a.tick_params(labelbottom=False); a.set_xlim(-1, N)
+    _volume_pane(b, d); b.spines['left'].set_color('#E0E3EB'); b.yaxis.tick_left(); b.yaxis.set_label_position('left')
+    b.spines['right'].set_visible(False); b.spines['left'].set_visible(True)
+    _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N)
     h, l = a.get_legend_handles_labels()
     if h: _legend(a, 'upper left', 4)
-    fig.subplots_adjust(left=.02, right=.76, top=.98, bottom=.07)
+    fig.subplots_adjust(left=.075, right=.89, top=.98, bottom=.07)
     return chart_bytes(fig)
 
 
@@ -3317,7 +3320,7 @@ def make_supertrend_chart(d):
 
 def make_tech_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N)
-    fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 5.1), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
+    fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 4.9), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
     r = d['RSI'].values
     a1.axhspan(70, 100, color=C_DN, alpha=.07); a1.axhspan(0, 30, color=C_UP, alpha=.07)
     a1.plot(x, r, color=C_VIO, lw=LW); [a1.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#B2B5BE'), (30, C_UP))]
@@ -3336,7 +3339,7 @@ def make_tech_chart(d):
 
 
 def make_bb_chart(d):
-    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 5.0)); _candles(a, d)
+    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 4.9)); _candles(a, d)
     a.fill_between(x, d['BB_L'].values, d['BB_U'].values, color=C_BLUE, alpha=.08, zorder=1)
     a.plot(x, d['BB_U'].values, color=C_DN, lw=LW, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=LW, ls='--', label=mar('المتوسط'))
     a.plot(x, d['BB_L'].values, color=C_UP, lw=LW, label=mar('الحد السفلي'))
@@ -3365,7 +3368,7 @@ def make_volume_chart(d):
 
 
 def make_ichimoku_chart(d):
-    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 4.1), vol=False); _candles(a, d, .55)
+    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 3.9), vol=False); _candles(a, d, .55)
     a.plot(x, d['Tenkan'].values, color=C_PINK, lw=LW, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=LW, label=mar('الكيجن (26)'), zorder=5)
     sa = d['Senkou_A'].values; sb = d['Senkou_B'].values; v = ~(np.isnan(sa) | np.isnan(sb))
     if v.sum() > 1:
@@ -3394,7 +3397,7 @@ def pattern_items(d, patterns, limit=6):
 def make_candle_pattern_chart(d, patterns):
     d = d.tail(60).copy(); N = len(d)
     items = pattern_items(d, patterns)
-    fig, a = plt.subplots(figsize=(_CW_, 3.6)); _candles(a, d, .6); _theme(a); _price_fmt(a); _xdates(a, d, 7)
+    fig, a = plt.subplots(figsize=(_CW_, 3.25)); _candles(a, d, .6); _theme(a); _price_fmt(a); _xdates(a, d, 7)
     rng = float(d['High'].max() - d['Low'].min()); a.set_ylim(float(d['Low'].min()) - rng * .12, float(d['High'].max()) + rng * .12)
     for n, i, dt, nm, b in items:
         clr = C_UP if b is True else C_DN if b is False else C_GOLD
@@ -3915,7 +3918,7 @@ class ProReport(Report):
 
     def chart_card(self, y, buf, max_h, x=None, w=None):
         w = w or CW; x = MG if x is None else x
-        buf.seek(0); iw, ih = ImageReader(buf).getSize(); h = min(max_h, (w - 6 * mm) * ih / iw) + 6 * mm
+        buf.seek(0); iw, ih = ImageReader(buf).getSize(); h = min(max_h * 1.1, (w - 6 * mm) * ih / iw) + 6 * mm
         self.card(x, y, w, h); self.image(y - 3 * mm, buf, w - 6 * mm, h - 6 * mm, x + 3 * mm)
         return y - h - 5 * mm
 
