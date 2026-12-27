@@ -3243,30 +3243,42 @@ def _spread(levels, lo, hi, gap):
 
 
 def make_main_chart(d, sup=None, res=None):
-    sup = list(sup or [])[:5]; res = list(res or [])[:5]; d = d.tail(150).copy(); N = len(d)
-    fig, a, b = _price_axes((_CW_, 5.2))
-    _candles(a, d)
-    for col, clr, lw in (('SMA7', C_GRN, LW), ('SMA20', C_BLUE, LW), ('SMA50', C_DN, LW), ('SMA200', C_BRN, LW)):
-        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=lw, alpha=1, zorder=5, label=col.replace('SMA', 'SMA '))
-    lo, hi = float(d['Low'].min()), float(d['High'].max())
-    levels = [(r, C_DN, f'R{i+1}') for i, r in enumerate(res)] + [(s, C_UP, f'S{i+1}') for i, s in enumerate(sup)]
-    levels = [t for t in levels if lo - (hi - lo) * .12 <= t[0] <= hi + (hi - lo) * .12]
-    ymin = min([lo] + [t[0] for t in levels]); ymax = max([hi] + [t[0] for t in levels]); pad = (ymax - ymin) * .06
+    """Price chart with support/resistance zones.
+    Rules: only levels inside the visible price range; nearest 4 on each side of the last close;
+    each level starts at the last bar that actually touched it; tag sits exactly on the level
+    (only nudged when two tags would overlap) and shows the % distance from the last close."""
+    d = d.tail(150).copy(); N = len(d); x = np.arange(N)
+    fig, a, b = _price_axes((_CW_, 5.2)); _candles(a, d)
+    for col, clr in (('SMA7', C_GRN), ('SMA20', C_BLUE), ('SMA50', C_DN), ('SMA200', C_BRN)):
+        if col in d and d[col].notna().sum() > 5: a.plot(x, d[col].values, color=clr, lw=LW, zorder=5, label=col.replace('SMA', 'SMA '))
+    lo, hi = float(d['Low'].min()), float(d['High'].max()); span = hi - lo; last = float(d['Close'].iloc[-1])
+    vis_lo, vis_hi = lo - span * .06, hi + span * .06
+    ress = sorted([r for r in (res or []) if last < r <= vis_hi])[:4]
+    sups = sorted([s_ for s_ in (sup or []) if vis_lo <= s_ < last], reverse=True)[:4]
+    lv = [(r, C_DN, f'R{i+1}') for i, r in enumerate(ress)] + [(s_, C_UP, f'S{i+1}') for i, s_ in enumerate(sups)]
+    ymin = min([lo] + [t[0] for t in lv]); ymax = max([hi] + [t[0] for t in lv]); pad = (ymax - ymin) * .05
     a.set_ylim(ymin - pad, ymax + pad)
-    for v, clr, nm in levels:
-        a.axhline(v, color=clr, lw=.45, ls=(0, (4, 3)), alpha=.75, zorder=2)
-    ys = _spread([t[0] for t in levels], ymin - pad, ymax + pad, (ymax - ymin) * .045)
-    for (v, clr, nm), y in zip(levels, ys):
-        _tag(a, N + 1.5, y, f'{nm}  {v:.2f}', clr, 8.4)
-        if abs(y - v) > 1e-9: a.plot([N - 1, N + 1.2], [v, y], color=clr, lw=.7, alpha=.8, clip_on=False)
-    last = float(d['Close'].iloc[-1]); a.axhline(last, color=C_INK, lw=.6, ls=(0, (2, 2)), alpha=.7, zorder=2)
-    _theme(a); _price_fmt(a); _xdates(a, d, 6, pad=0)
-    a.tick_params(labelbottom=False); a.set_xlim(-1, N + 1)
-    _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N + 1)
+    H = d['High'].values; L = d['Low'].values; band = span * .004
+    for v, clr, nm in lv:
+        touched = np.where((L <= v + band) & (H >= v - band))[0]
+        x0 = int(touched[-1]) if len(touched) else 0
+        a.fill_between([x0, N - 1], v - band, v + band, color=clr, alpha=.12, lw=0, zorder=1)
+        a.hlines(v, x0, N - 1, colors=clr, lw=.7, zorder=2)
+    a.axhline(last, color=C_INK, lw=.5, ls=(0, (2, 2)), alpha=.7, zorder=2)
+    # tags: exact y, nudge only on collision
+    allv = sorted([(v, clr, nm) for v, clr, nm in lv] + [(last, C_INK, 'now')], key=lambda t: t[0])
+    gap = (ymax - ymin + 2 * pad) * .042; ys = [t[0] for t in allv]
+    for k in range(1, len(ys)):
+        if ys[k] - ys[k - 1] < gap: ys[k] = ys[k - 1] + gap
+    for (v, clr, nm), y in zip(allv, ys):
+        txt = f'{last:.2f}' if nm == 'now' else f'{nm}  {v:.2f}  ({(v / last - 1) * 100:+.1f}%)'
+        _tag(a, N + .8, y, txt, clr, 8.2)
+        if abs(y - v) > 1e-9: a.plot([N - 1, N + .6], [v, y], color=clr, lw=.5, clip_on=False)
+    _theme(a); _price_fmt(a); a.tick_params(labelbottom=False); a.set_xlim(-1, N + .5)
+    _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N + .5)
     h, l = a.get_legend_handles_labels()
     if h: _legend(a, 'upper left', 4)
-    fig.subplots_adjust(left=.02, right=.80, top=.98, bottom=.07)
-    _tag(a, N + 1.5, last, f'{last:.2f}', C_INK, 8.8)
+    fig.subplots_adjust(left=.02, right=.76, top=.98, bottom=.07)
     return chart_bytes(fig)
 
 
