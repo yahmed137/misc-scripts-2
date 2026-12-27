@@ -3573,6 +3573,344 @@ class Report:
     def save(self):
         self.c.save()
 
+
+# ─────────────────────────────────────────────────────────────
+# 8b. PROFESSIONAL REPORT (v2 layout)
+# ─────────────────────────────────────────────────────────────
+P_NAVY, P_INK, P_GOLD = HexColor('#0E1E3C'), HexColor('#16233F'), HexColor('#C8A24A')
+P_BG, P_LINE, P_MUTE = HexColor('#F4F6FA'), HexColor('#DFE5EE'), HexColor('#6B7588')
+P_GREEN, P_RED, P_AMBER = HexColor('#1E9E62'), HexColor('#D64545'), HexColor('#E39A1B')
+P_TINT = HexColor('#F8FAFD')
+
+
+class ProReport(Report):
+    """Clean card-based layout. Reuses Report helpers (_font, _wrap_arabic_text, _qr_card)."""
+
+    def __init__(self, path, ticker, info, display_ticker=None, company='', total=0):
+        super().__init__(path, ticker, info, display_ticker)
+        self.company = company; self.total = total; self.title_now = ''
+
+    # ── primitives ──
+    def T(self, x, y, text, size=9, bold=False, color=None, al='r'):
+        c = self.c; self._font(bold, size); c.setFillColor(color or P_INK)
+        s = rtl(text) if al != 'n' else str(text)
+        if al == 'r': c.drawRightString(x, y, s)
+        elif al == 'l': c.drawString(x, y, s)
+        else: c.drawCentredString(x, y, s)
+
+    def card(self, x, y_top, w, h, fill=WHITE):
+        c = self.c; c.setFillColor(fill); c.setStrokeColor(P_LINE); c.setLineWidth(0.7)
+        c.roundRect(x, y_top - h, w, h, 3 * mm, fill=1, stroke=1)
+
+    def page(self, title):
+        c = self.c; self.pn += 1; self.title_now = title
+        c.setFillColor(P_BG); c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
+        c.setFillColor(P_NAVY); c.rect(0, PAGE_H - 20 * mm, PAGE_W, 20 * mm, fill=1, stroke=0)
+        c.setFillColor(P_GOLD); c.rect(0, PAGE_H - 21.2 * mm, PAGE_W, 1.2 * mm, fill=1, stroke=0)
+        self.T(PAGE_W - MG, PAGE_H - 13 * mm, title, 14, True, WHITE)
+        self.T(MG, PAGE_H - 9.5 * mm, f'{self.display_tk}  |  {self.company}', 8.5, False, HexColor('#C9D3E6'), 'l')
+        self.T(MG, PAGE_H - 14.5 * mm, datetime.now().strftime('%Y-%m-%d'), 8, False, HexColor('#8FA0BF'), 'l')
+        return PAGE_H - 28 * mm
+
+    def foot(self):
+        c = self.c
+        c.setStrokeColor(P_LINE); c.setLineWidth(0.6); c.line(MG, 15 * mm, PAGE_W - MG, 15 * mm)
+        link = get_bot_link(); qr = make_qr_png(link, 4) if link else None
+        if qr is not None:
+            c.drawImage(ImageReader(qr), MG, 3.2 * mm, 10 * mm, 10 * mm)
+            self.T(MG + 12 * mm, 7.5 * mm, link.replace('https://', ''), 7, False, P_MUTE, 'l')
+        self.T(PAGE_W - MG, 9.5 * mm, 'تقرير آلي لأغراض معلوماتية فقط وليس توصية استثمارية. الأداء السابق لا يضمن النتائج المستقبلية.', 6.8, False, P_MUTE)
+        tot = f' / {self.total}' if self.total else ''
+        self.T(PAGE_W / 2 + 18 * mm, 5.5 * mm, f'{self.pn}{tot}', 7.5, True, P_NAVY, 'n')
+        c.showPage()
+
+    def sec(self, y, text):
+        c = self.c
+        c.setFillColor(P_GOLD); c.rect(PAGE_W - MG - 1.6 * mm, y - 1.2 * mm, 1.6 * mm, 5.2 * mm, fill=1, stroke=0)
+        self.T(PAGE_W - MG - 4 * mm, y, text, 11.5, True, P_NAVY)
+        return y - 6 * mm
+
+    def image(self, y, buf, w, max_h, x=None):
+        buf.seek(0); img = ImageReader(buf); iw, ih = img.getSize(); r = ih / iw
+        dw = w; dh = dw * r
+        if dh > max_h: dh = max_h; dw = dh / r
+        x0 = (x if x is not None else MG + (CW - dw) / 2)
+        self.c.drawImage(img, x0 + ((w - dw) / 2 if x is not None else 0), y - dh, dw, dh)
+        return y - dh
+
+    def chart_card(self, y, buf, max_h, x=None, w=None):
+        w = w or CW; x = MG if x is None else x
+        buf.seek(0); iw, ih = ImageReader(buf).getSize(); h = min(max_h, (w - 6 * mm) * ih / iw) + 6 * mm
+        self.card(x, y, w, h); self.image(y - 3 * mm, buf, w - 6 * mm, h - 6 * mm, x + 3 * mm)
+        return y - h - 5 * mm
+
+    def sig_color(self, d):
+        return P_GREEN if d > 0 else P_RED if d < 0 else P_AMBER
+
+    def chip(self, cx, cy, text, color, w=17 * mm, h=5 * mm):
+        c = self.c; c.setFillColor(color); c.roundRect(cx - w / 2, cy - 1.4 * mm, w, h, 2.2 * mm, fill=1, stroke=0)
+        self.T(cx, cy + 0.3 * mm, text, 7.5, True, WHITE, 'c')
+
+    def table(self, y, headers, rows, widths, x=None, status_col=None, row_h=6.4 * mm, status_fn=None):
+        """headers/rows are in visual left→right order. Last column = label (right aligned)."""
+        c = self.c; x0 = MG if x is None else x; tw = sum(widths); n = len(widths)
+        c.setFillColor(P_NAVY); c.roundRect(x0, y - row_h, tw, row_h, 1.6 * mm, fill=1, stroke=0)
+        cx = x0
+        for j, h in enumerate(headers):
+            if j == n - 1: self.T(cx + widths[j] - 3 * mm, y - row_h + 2.1 * mm, h, 8, True, WHITE)
+            else: self.T(cx + widths[j] / 2, y - row_h + 2.1 * mm, h, 8, True, WHITE, 'c')
+            cx += widths[j]
+        yy = y - row_h
+        for i, row in enumerate(rows):
+            yy -= row_h
+            c.setFillColor(WHITE if i % 2 == 0 else P_TINT); c.rect(x0, yy, tw, row_h, fill=1, stroke=0)
+            c.setStrokeColor(P_LINE); c.setLineWidth(0.4); c.line(x0, yy, x0 + tw, yy)
+            cx = x0
+            for j, cell in enumerate(row):
+                col = P_INK
+                if status_col is not None and j == status_col and status_fn:
+                    d = status_fn(row)
+                    self.chip(cx + widths[j] / 2, yy + 1.9 * mm, str(cell), self.sig_color(d), min(widths[j] - 3 * mm, 19 * mm))
+                elif j == n - 1: self.T(cx + widths[j] - 3 * mm, yy + 2 * mm, str(cell), 8.3, False, col)
+                else:
+                    s = str(cell)
+                    neg = s.startswith('-') and any(ch.isdigit() for ch in s)
+                    pos = s.startswith('+')
+                    self.T(cx + widths[j] / 2, yy + 2 * mm, s, 8.3, False, P_RED if neg else P_GREEN if pos else col, 'c')
+                cx += widths[j]
+        c.setStrokeColor(P_LINE); c.setLineWidth(0.7); c.roundRect(x0, yy, tw, (len(rows) + 1) * row_h, 1.6 * mm, fill=0, stroke=1)
+        return yy - 5 * mm
+
+    def kv_card(self, x, y, w, title, rows, row_h=6.2 * mm):
+        h = 9 * mm + len(rows) * row_h + 2 * mm
+        self.card(x, y, w, h)
+        self.T(x + w - 4 * mm, y - 6.2 * mm, title, 9.5, True, P_NAVY)
+        self.c.setStrokeColor(P_GOLD); self.c.setLineWidth(1.2); self.c.line(x + 4 * mm, y - 8 * mm, x + w - 4 * mm, y - 8 * mm)
+        yy = y - 9 * mm
+        for i, (k, v) in enumerate(rows):
+            yy -= row_h
+            if i % 2 == 0:
+                self.c.setFillColor(P_TINT); self.c.rect(x + 1 * mm, yy, w - 2 * mm, row_h, fill=1, stroke=0)
+            self.T(x + w - 4 * mm, yy + 2 * mm, k, 8.2, False, P_MUTE)
+            vs = str(v); col = P_RED if (vs.startswith('-') and any(ch.isdigit() for ch in vs)) else P_INK
+            self.c.setFillColor(col); self._font(True, 8.6)
+            self.c.drawString(x + 4 * mm, yy + 2 * mm, rtl(vs) if AR_RE.search(vs) else vs)
+        return y - h
+
+    def para(self, y, text, x_right, width, size=9, lead=5.6 * mm, color=None):
+        lines = self._wrap_arabic_text(text, width, size)
+        self._font(False, size); self.c.setFillColor(color or P_INK)
+        for ln in lines:
+            if y < 24 * mm:
+                self.foot(); y = self.page(self.title_now + ' (تابع)')
+                self._font(False, size); self.c.setFillColor(color or P_INK)
+            self.c.drawRightString(x_right, y, ln); y -= lead
+        return y
+
+    # ── pages ──
+    def build(self, d, df, info, price, chg, rec_txt, rec_color, score, sig, sup, res, pers, risk, score_criteria,
+              patterns, divergences, review_sections, imgs):
+        c = self.c
+        # ===== Page 1: summary =====
+        self.pn += 1; self.title_now = 'ملخص التقرير'
+        c.setFillColor(P_BG); c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
+        c.setFillColor(P_NAVY); c.rect(0, PAGE_H - 88 * mm, PAGE_W, 88 * mm, fill=1, stroke=0)
+        c.setFillColor(P_GOLD); c.rect(0, PAGE_H - 89.4 * mm, PAGE_W, 1.4 * mm, fill=1, stroke=0)
+        self.T(PAGE_W - MG, PAGE_H - 16 * mm, 'تقرير التحليل الفني للسهم', 10, False, P_GOLD)
+        self.T(PAGE_W - MG, PAGE_H - 30 * mm, short_text(self.company, 40), 24, True, WHITE)
+        self.T(PAGE_W - MG, PAGE_H - 41 * mm, f'{self.display_tk}  |  {safe(info, "exchange", "تداول") or "تداول"}  |  {safe(info, "sector", "") or ""}', 10, False, HexColor('#C9D3E6'))
+        self.T(MG, PAGE_H - 16 * mm, datetime.now().strftime('%Y-%m-%d'), 9, False, HexColor('#8FA0BF'), 'l')
+        self.T(MG, PAGE_H - 36 * mm, f'{price:.2f}', 34, True, WHITE, 'n' if False else 'l')
+        up = chg >= 0
+        self.chip(MG + 14 * mm, PAGE_H - 46.5 * mm, f'{chg:+.2f}%', P_GREEN if up else P_RED, 28 * mm, 6.4 * mm)
+        self.T(MG, PAGE_H - 52 * mm, 'السعر الحالي (ريال)', 8, False, HexColor('#8FA0BF'), 'l')
+        # verdict card
+        top = PAGE_H - 62 * mm; hh = 52 * mm
+        self.card(MG, top, CW, hh)
+        cx, cy, R = PAGE_W - MG - 27 * mm, top - hh / 2 - 2 * mm, 19 * mm
+        col = HexColor(rec_color)
+        c.setFillColor(HexColor('#E8ECF3')); c.circle(cx, cy, R, fill=1, stroke=0)
+        c.setFillColor(col); c.wedge(cx - R, cy - R, cx + R, cy + R, 90, -360 * max(score, 0.2) / 20.0, stroke=0, fill=1)
+        c.setFillColor(WHITE); c.circle(cx, cy, R - 5.5 * mm, fill=1, stroke=0)
+        self.T(cx, cy - 0.5 * mm, f'{score}', 24, True, P_NAVY, 'n'); self.T(cx, cy - 6.5 * mm, 'من 20', 8, False, P_MUTE, 'c')
+        self.T(cx, top - 6 * mm, 'التقييم الفني', 8.5, True, P_MUTE, 'c')
+        self.chip(cx, top - hh + 5 * mm, rec_txt, col, 26 * mm, 6 * mm)
+        # signals distribution
+        pos = sum(1 for v in sig.values() if v[1] > 0); neg = sum(1 for v in sig.values() if v[1] < 0); neu = len(sig) - pos - neg
+        sx = PAGE_W - MG - 62 * mm; self.T(sx, top - 9 * mm, 'توزيع الإشارات الفنية', 9.5, True, P_NAVY)
+        bx, bw = MG + 6 * mm, sx - MG - 8 * mm; tot = max(len(sig), 1); by = top - 17 * mm
+        for lbl, n, colr in (('إيجابية', pos, P_GREEN), ('محايدة', neu, P_AMBER), ('سلبية', neg, P_RED)):
+            c.setFillColor(P_TINT); c.roundRect(bx, by, bw, 3.2 * mm, 1.6 * mm, fill=1, stroke=0)
+            if n: c.setFillColor(colr); c.roundRect(bx, by, max(bw * n / tot, 3 * mm), 3.2 * mm, 1.6 * mm, fill=1, stroke=0)
+            self.T(sx, by + 0.4 * mm, f'{lbl}: {n}', 8.5, False, P_INK); by -= 7 * mm
+        s1 = sup[0] if sup else None; r1 = res[0] if res else None
+        trend = 'هابط' if (pos - neg) <= -3 else 'صاعد' if (pos - neg) >= 3 else 'عرضي'
+        self.T(sx, top - 40 * mm, f'الاتجاه العام: {trend}', 9, True, P_GREEN if trend == 'صاعد' else P_RED if trend == 'هابط' else P_AMBER)
+        self.T(MG + 6 * mm, top - 40 * mm, f'دعم: {s1:.2f}   |   مقاومة: {r1:.2f}' if s1 and r1 else '', 8.5, False, P_MUTE, 'l')
+        # KPI grid
+        y = top - hh - 7 * mm
+        pe = safe(info, 'trailingPE'); eps = safe(info, 'trailingEps'); pb = safe(info, 'priceToBook')
+        roe = safe(info, 'returnOnEquity'); roa = safe(info, 'returnOnAssets'); dy = safe(info, 'dividendYield')
+        kp = [('القيمة السوقية', fmt_n(safe(info, 'marketCap'))[0]), ('مكرر الربحية', f'{float(pe):.2f}' if pe else '-'),
+              ('ربحية السهم', f'{float(eps):.2f}' if eps is not None else '-'), ('مضاعف القيمة الدفترية', f'{float(pb):.2f}' if pb else '-'),
+              ('العائد على حقوق المساهمين', fmt_p(roe)[0] if roe else '-'), ('العائد على الأصول', fmt_p(roa)[0] if roa else '-'),
+              ('حجم التداول', fmt_n(safe(info, 'volume'), d=0)[0]), ('قيمة التداول', fmt_n(safe(info, 'tradingValue'), d=0)[0] if safe(info, 'tradingValue') else '-'),
+              ('عائد التوزيعات', fmt_p(dy)[0] if dy else '-')]
+        gw = (CW - 8 * mm) / 3; gh = 19 * mm
+        for i, (k, v) in enumerate(kp):
+            col_i, row_i = i % 3, i // 3
+            x = PAGE_W - MG - (col_i + 1) * gw - col_i * 4 * mm; yt = y - row_i * (gh + 4 * mm)
+            self.card(x, yt, gw, gh)
+            self.T(x + gw / 2, yt - 6 * mm, k, 7.8, False, P_MUTE, 'c')
+            vcol = P_RED if (v.startswith('-') and len(v) > 1) else P_INK
+            self.T(x + gw / 2, yt - 14 * mm, v, 12.5, True, vcol, 'c')
+        y = y - 3 * (gh + 4 * mm) - 2 * mm
+        # 52-week bar
+        w52h = safe(info, 'fiftyTwoWeekHigh'); w52l = safe(info, 'fiftyTwoWeekLow')
+        if w52h and w52l and float(w52h) != float(w52l):
+            self.card(MG, y, CW, 20 * mm)
+            self.T(PAGE_W - MG - 4 * mm, y - 6 * mm, 'نطاق 52 أسبوع', 9, True, P_NAVY)
+            bx, bw, byy = MG + 6 * mm, CW - 12 * mm, y - 12 * mm
+            pos52 = max(0.0, min(1.0, (price - float(w52l)) / (float(w52h) - float(w52l))))
+            c.setFillColor(HexColor('#E8ECF3')); c.roundRect(bx, byy, bw, 2.6 * mm, 1.3 * mm, fill=1, stroke=0)
+            c.setFillColor(P_RED if pos52 < .35 else P_GREEN if pos52 > .65 else P_AMBER); c.roundRect(bx, byy, max(bw * pos52, 2.6 * mm), 2.6 * mm, 1.3 * mm, fill=1, stroke=0)
+            c.setFillColor(P_NAVY); c.circle(bx + bw * pos52, byy + 1.3 * mm, 2.2 * mm, fill=1, stroke=0)
+            self.T(bx, byy - 5 * mm, f'{float(w52l):.2f}', 8, False, P_MUTE, 'l'); self.T(bx + bw, byy - 5 * mm, f'{float(w52h):.2f}', 8, False, P_MUTE)
+            self.T(bx + bw / 2, byy - 5 * mm, f'{pos52 * 100:.0f}% من النطاق السنوي', 8, True, P_NAVY, 'c')
+            y -= 25 * mm
+        # QR + disclaimer
+        self._qr_card(MG, 20 * mm, 66 * mm, 30 * mm)
+        self.T(PAGE_W - MG, 40 * mm, 'تنبيه مهم', 9, True, P_NAVY)
+        self.para(35 * mm, 'هذا التقرير آلي ومبني على بيانات تاريخية ومؤشرات فنية لأغراض معلوماتية فقط، وليس توصية استثمارية. الأداء السابق لا يضمن النتائج المستقبلية.', PAGE_W - MG, CW - 74 * mm, 8, 4.8 * mm, P_MUTE)
+        self.foot()
+
+        # ===== Page 2: chart + levels =====
+        y = self.page('الرسم البياني ومستويات الدعم والمقاومة')
+        y = self.chart_card(y, imgs['main'], 112 * mm)
+        y = self.sec(y, 'مستويات الدعم والمقاومة')
+        hw = (CW - 5 * mm) / 2
+        srows = [(f'{s:.2f}', f'{(s / price - 1) * 100:+.1f}%') for s in sup[:6]]
+        rrows = [(f'{r:.2f}', f'{(r / price - 1) * 100:+.1f}%') for r in res[:6]]
+        for rows_, x0, ttl, tcol in ((rrows, MG, 'المقاومات', P_RED), (srows, MG + hw + 5 * mm, 'الدعوم', P_GREEN)):
+            ya = y; self.card(x0, ya, hw, 9 * mm + max(len(rows_), 1) * 6.2 * mm + 2 * mm)
+            self.T(x0 + hw - 4 * mm, ya - 6.2 * mm, ttl, 9.5, True, tcol)
+            yy = ya - 9 * mm
+            for i, (p_, ch_) in enumerate(rows_):
+                yy -= 6.2 * mm
+                if i % 2 == 0: c.setFillColor(P_TINT); c.rect(x0 + 1 * mm, yy, hw - 2 * mm, 6.2 * mm, fill=1, stroke=0)
+                self.T(x0 + hw - 4 * mm, yy + 2 * mm, f'المستوى {i + 1}', 8.2, False, P_MUTE)
+                self.T(x0 + hw / 2, yy + 2 * mm, p_, 9, True, tcol, 'c'); self.T(x0 + 4 * mm, yy + 2 * mm, ch_, 8.3, False, P_MUTE, 'l')
+        self.foot()
+
+        # ===== Page 3: indicators =====
+        y = self.page('المؤشرات الفنية')
+        y = self.chart_card(y, imgs['tech'], 118 * mm)
+        y = self.chart_card(y, imgs['bb'], 112 * mm)
+        self.foot()
+
+        # ===== Pages 4-5: trend systems =====
+        for pg, pair in enumerate(((('المتوسطات المتحركة البسيطة SMA', 'sma'), ('المتوسطات المتحركة الأسية EMA', 'ema')),
+                                   (('مؤشر التمساح Alligator', 'alg'), ('مؤشر السوبر تريند Supertrend', 'st')))):
+            y = self.page(f'أنظمة الاتجاه ({pg + 1}/2)')
+            for ttl, key in pair:
+                y = self.sec(y, ttl); y = self.chart_card(y, imgs[key], 104 * mm)
+            self.foot()
+
+        # ===== Page 5: ichimoku + candle patterns =====
+        y = self.page('الإيشيموكو ونماذج الشموع')
+        y = self.sec(y, 'مخطط الإيشيموكو'); y = self.chart_card(y, imgs['ichi'], 100 * mm)
+        y = self.sec(y, 'الشموع اليابانية (آخر 60 يوماً) مع النماذج المرصودة'); y = self.chart_card(y, imgs['cpat'], 100 * mm)
+        self.foot()
+
+        # ===== Page 6: signals + score =====
+        y = self.page('لوحة الإشارات ونقاط التقييم')
+        y = self.sec(y, 'ملخص الإشارات الفنية')
+        rows = [(decision_text(dr), tx_, nm) for nm, (tx_, dr) in sig.items()]
+        y = self.table(y, ['التحليل', 'الإشارة', 'المؤشر'], [(a, b.replace('▲', '').replace('▼', '').strip(), n) for a, b, n in rows],
+                       [CW * .22, CW * .34, CW * .44], status_col=0, status_fn=lambda r: 1 if r[0] == 'إيجابي' else -1 if r[0] == 'سلبي' else 0)
+        y = self.sec(y, f'جدول نقاط التقييم ({score}/20)')
+        items = list(score_criteria.items()); half = (len(items) + 1) // 2
+        hw = (CW - 5 * mm) / 2; rh = 6.4 * mm
+        for ci, chunk in enumerate((items[:half], items[half:])):
+            x0 = MG + hw + 5 * mm if ci == 0 else MG
+            self.card(x0, y, hw, len(chunk) * rh + 3 * mm)
+            yy = y - 1.5 * mm
+            for i, (lbl, (_s, pt)) in enumerate(chunk):
+                yy -= rh
+                if i % 2 == 0: c.setFillColor(P_TINT); c.rect(x0 + 1 * mm, yy, hw - 2 * mm, rh, fill=1, stroke=0)
+                self.T(x0 + hw - 4 * mm, yy + 2 * mm, short_text(lbl, 34), 7.8, False, P_INK)
+                cxm, cym = x0 + 6 * mm, yy + 3.1 * mm
+                c.setFillColor(P_GREEN if pt else P_RED); c.circle(cxm, cym, 2.1 * mm, fill=1, stroke=0)
+                c.setStrokeColor(WHITE); c.setLineWidth(1.1)
+                if pt: c.line(cxm - 1 * mm, cym, cxm - 0.2 * mm, cym - 0.9 * mm); c.line(cxm - 0.2 * mm, cym - 0.9 * mm, cxm + 1.1 * mm, cym + 0.9 * mm)
+                else: c.line(cxm - 0.9 * mm, cym - 0.9 * mm, cxm + 0.9 * mm, cym + 0.9 * mm); c.line(cxm - 0.9 * mm, cym + 0.9 * mm, cxm + 0.9 * mm, cym - 0.9 * mm)
+        y -= half * rh + 8 * mm
+        self.foot()
+
+        # ===== Page 7: performance & risk =====
+        y = self.page('الأداء والمخاطر')
+        hw = (CW - 5 * mm) / 2
+        prow = [(PERIOD_AR.get(k, k), f'{v:+.2f}%') for k, v in pers.items()]
+        rrow = [(RISK_AR.get(k, k), str(v)) for k, v in risk.items()]
+        h1 = self.kv_card(MG + hw + 5 * mm, y, hw, 'العوائد حسب الفترة', prow)
+        h2 = self.kv_card(MG, y, hw, 'مقاييس المخاطر', rrow)
+        y = min(h1, h2) - 5 * mm
+        y = self.sec(y, 'منحنى التراجع'); y = self.chart_card(y, imgs['dd'], 62 * mm)
+        y = self.sec(y, 'الحجم اليومي مقابل متوسط 20 يوم'); y = self.chart_card(y, imgs['vol'], 70 * mm)
+        self.foot()
+
+        # ===== Page 8: extra indicators =====
+        y = self.page('مؤشرات إضافية وتباعدات ونماذج الشموع')
+        y = self.chart_card(y, imgs['cci'], 88 * mm)
+        last = d.iloc[-1]
+        cci_v = f"{float(last['CCI']):.1f}" if pd.notna(last['CCI']) else '-'; wr_v = f"{float(last['WILLR']):.1f}" if pd.notna(last['WILLR']) else '-'
+        y = self.table(y, ['القيمة', 'المؤشر'], [(cci_v, 'CCI (20)'), (wr_v, 'Williams %R (14)')], [CW * .35, CW * .65])
+        y = self.sec(y, 'التباعد بين السعر والمؤشرات')
+        if divergences: y = self.table(y, ['النوع', 'المؤشر'], [(a, i_) for i_, a, _e in divergences], [CW * .6, CW * .4])
+        else: self.T(PAGE_W - MG, y, 'لا يوجد تباعد مرصود.', 9, False, P_MUTE); y -= 8 * mm
+        y = self.sec(y, 'نماذج الشموع اليابانية المرصودة')
+        if patterns:
+            prow = [('صعودي' if b is True else 'هبوطي' if b is False else 'محايد', n_, dt) for dt, n_, _e, b in patterns[-10:]]
+            y = self.table(y, ['التوجه', 'النموذج', 'التاريخ'], prow, [CW * .2, CW * .45, CW * .35], status_col=0,
+                           status_fn=lambda r: 1 if r[0] == 'صعودي' else -1 if r[0] == 'هبوطي' else 0)
+        else: self.T(PAGE_W - MG, y, 'لم يُرصد نموذج شموع بارز.', 9, False, P_MUTE)
+        self.foot()
+
+        # ===== Page 9: fundamentals =====
+        y = self.page('التحليل الأساسي')
+        hw = (CW - 5 * mm) / 2
+        def f2(k): v = safe(info, k); return f'{v:.2f}' if isinstance(v, (int, float)) else '-'
+        val = [('Trailing P/E', f2('trailingPE')), ('Forward P/E', f2('forwardPE')), ('Price / Book', f2('priceToBook')), ('Price / Sales', f2('priceToSalesTrailing12Months')),
+               ('EV / EBITDA', f2('enterpriseToEbitda')), ('EV / Revenue', f2('enterpriseToRevenue')), ('PEG Ratio', f2('pegRatio'))]
+        prof = [('الإيرادات', fmt_n(safe(info, 'totalRevenue'))[0]), ('صافي الدخل', fmt_n(safe(info, 'netIncomeToCommon'))[0]), ('EBITDA', fmt_n(safe(info, 'ebitda'))[0]),
+                ('هامش إجمالي', fmt_p(safe(info, 'grossMargins'))[0]), ('هامش تشغيلي', fmt_p(safe(info, 'operatingMargins'))[0]), ('هامش صافي', fmt_p(safe(info, 'profitMargins'))[0]),
+                ('ROE', fmt_p(safe(info, 'returnOnEquity'))[0]), ('ROA', fmt_p(safe(info, 'returnOnAssets'))[0])]
+        fin = [('إجمالي النقد', fmt_n(safe(info, 'totalCash'))[0]), ('إجمالي الدين', fmt_n(safe(info, 'totalDebt'))[0]), ('Debt / Equity', f2('debtToEquity')),
+               ('Current Ratio', f2('currentRatio')), ('Quick Ratio', f2('quickRatio')), ('القيمة الدفترية للسهم', f2('bookValue'))]
+        div = [('معدل التوزيع', fmt_n(safe(info, 'dividendRate'))[0]), ('عائد التوزيع', fmt_p(safe(info, 'dividendYield'))[0]), ('نسبة التوزيع', fmt_p(safe(info, 'payoutRatio'))[0]),
+               ('الأسهم القائمة', fmt_n(safe(info, 'sharesOutstanding'), d=0)[0]), ('الأسهم الحرة', fmt_n(safe(info, 'floatShares'), d=0)[0])]
+        a = self.kv_card(MG + hw + 5 * mm, y, hw, 'التقييم', val); b = self.kv_card(MG, y, hw, 'الربحية', prof)
+        y = min(a, b) - 5 * mm
+        a = self.kv_card(MG + hw + 5 * mm, y, hw, 'المركز المالي', fin); b = self.kv_card(MG, y, hw, 'التوزيعات والأسهم', div)
+        self.foot()
+
+        # ===== Page 10+: review =====
+        y = self.page('المراجعة الفنية الشاملة')
+        self.card(MG, y, CW, 14 * mm, fill=HexColor(rec_color))
+        self.T(PAGE_W / 2, y - 9 * mm, f'نتيجة التحليل الفني: {score} من أصل 20 نقطة  —  {rec_txt}', 12, True, WHITE, 'c')
+        y -= 20 * mm
+        for ttl, text in review_sections:
+            if y < 50 * mm:
+                self.foot(); y = self.page('المراجعة الفنية الشاملة (تابع)')
+            self.T(PAGE_W - MG - 5 * mm, y, ttl, 10.5, True, P_NAVY)
+            ystart = y + 4 * mm; y -= 6.5 * mm
+            y = self.para(y, text, PAGE_W - MG - 5 * mm, CW - 8 * mm, 9, 5.8 * mm)
+            c.setFillColor(P_GOLD); c.rect(PAGE_W - MG, y + 3 * mm, 1.2 * mm, ystart - y - 3 * mm, fill=1, stroke=0)
+            y -= 6 * mm
+        if y > 62 * mm: self._qr_card(MG, 22 * mm, 66 * mm, 30 * mm)
+        self.foot()
+
+
 # ─────────────────────────────────────────────────────────────
 # 9. ANALYZER BOT — generate PDF in thread executor
 # ─────────────────────────────────────────────────────────────
@@ -3631,19 +3969,18 @@ def _build_report_sync(ticker_input: str, lang: str = 'ar'):
     prev  = float(df['Close'].iloc[-2]) if len(df) > 1 else price
     chg   = (price / prev - 1) * 100
 
-    pdf_buf = BytesIO()
-    rpt = Report(pdf_buf, ticker, info, display_ticker)
-    rpt.cover(price, chg, info, rec_txt, rec_color, score)
-    rpt.main_charts_page(main_img, p_img, ema_img,
-                         alligator_img, supertrend_img)       # ← CHANGED
-    rpt.tech_page(t_img, bb_img)
-    rpt.ichimoku_page(ichi_img, cpat_img)
-    rpt.perf_page(pers, risk, dd_img, v_img, score_criteria, score)
-    rpt.fund_page(info)
-    rpt.signal_page(g_img, sig, score, sup, res, d)
-    rpt.cci_willr_page(cci_img, patterns, divergences, d)
-    rpt.review_page(review_sections, score)
-    rpt.save()
+    company_name = (COMPANY_NAMES.get(ticker)
+                    or safe(info, 'longName', safe(info, 'shortName', display_ticker))
+                    or display_ticker)
+    imgs = dict(main=main_img, sma=p_img, ema=ema_img, alg=alligator_img, st=supertrend_img, tech=t_img, bb=bb_img,
+                dd=dd_img, vol=v_img, ichi=ichi_img, cpat=cpat_img, cci=cci_img)
+    total = 0
+    for _pass in (1, 2):
+        pdf_buf = BytesIO()
+        rpt = ProReport(pdf_buf, ticker, info, display_ticker, str(company_name), total)
+        rpt.build(d, df, info, price, chg, rec_txt, rec_color, score, sig, sup, res, pers, risk, score_criteria,
+                  patterns, divergences, review_sections, imgs)
+        rpt.save(); total = rpt.pn
     pdf_buf.seek(0)
 
     if lang == 'en':
