@@ -478,8 +478,11 @@ def rtl(txt):
     if txt is None:
         return ''
     s = str(txt)
+    for _g in ('▲', '▼', '✓', '✗'):   # not in the PDF font (drawn as empty boxes)
+        s = s.replace(_g, '')
+    s = s.strip()
     if AR_RE.search(s):
-        return get_display(arabic_reshaper.reshape(s))
+        return get_display(arabic_reshaper.reshape(s), base_dir='R')
     return s
 
 def tx(txt):
@@ -2591,7 +2594,7 @@ def gen_technical_review(d, sig, score, sup, res, info=None, patterns=None, dive
         obv_prev = float(d.iloc[-5]['OBV']) if pd.notna(d.iloc[-5]['OBV']) else None
         if obv_prev is not None:
             if obv > obv_prev:
-                volume_parts.append('OBV: المؤشر في اتجاه تصاعدي خلال الأسبوع الأخير، مما يدعم صحة الحركة الصعودية.')
+                volume_parts.append('OBV: المؤشر في اتجاه تصاعدي خلال الأسبوع الأخير، مما يدل على دخول سيولة شرائية على المدى القصير، ويُقرأ ذلك ضمن الاتجاه العام.')
             else:
                 volume_parts.append('OBV: المؤشر في اتجاه تراجعي خلال الأسبوع الأخير، مما يُلمح إلى ضعف خفي رغم الحركة السعرية.')
     sections.append(('تحليل الحجم', ' '.join(volume_parts) if volume_parts else 'لا تتوفر بيانات كافية.'))
@@ -2619,7 +2622,7 @@ def gen_technical_review(d, sig, score, sup, res, info=None, patterns=None, dive
             adv_parts.append('السعر داخل السحابة (كوموه)، مما يدل على مرحلة تردد وعدم حسم في الاتجاه.')
     if sar is not None:
         if c_price > sar:
-            adv_parts.append(f'مؤشر بارابوليك SAR عند {sar:.2f} يقع دون السعر الحالي، مما يدعم استمرار الاتجاه الصعودي.')
+            adv_parts.append(f'مؤشر بارابوليك SAR عند {sar:.2f} يقع دون السعر الحالي، وهي إشارة صعود قصيرة المدى تحتاج إلى تأكيد من باقي المؤشرات.')
         else:
             adv_parts.append(f'مؤشر بارابوليك SAR عند {sar:.2f} يعلو السعر الحالي، مما يشير إلى ضعف الزخم الصعودي.')
     sections.append(('مؤشرات متقدمة (إيشيموكو / SAR)', ' '.join(adv_parts) if adv_parts else 'لا تتوفر بيانات كافية.'))
@@ -2655,7 +2658,7 @@ def gen_technical_review(d, sig, score, sup, res, info=None, patterns=None, dive
     nearest_r = res[0] if res and res[0] > c_price else None
     if nearest_s and nearest_r and (c_price - nearest_s) > 0:
         rr = (nearest_r - c_price) / (c_price - nearest_s)
-        sr_parts.append(f'نسبة العائد إلى المخاطرة (R:R): {rr:.1f}x بين أقرب دعم ومقاومة.')
+        sr_parts.append(f'نسبة العائد إلى المخاطرة (R:R): {rr:.1f}x (مسافة الصعود إلى أقرب مقاومة مقارنةً بمسافة الهبوط إلى أقرب دعم).')
     if not sr_parts:
         sr_parts.append('لم يتم رصد مستويات دعم أو مقاومة واضحة في الفترة المحللة.')
     sections.append(('مستويات الدعم والمقاومة والأهداف السعرية', ' '.join(sr_parts)))
@@ -2764,13 +2767,13 @@ def _draw_sr_lines(ax, sup, res, xmax, d_ind=None, pivots=None):
     for i, s in enumerate(sup):
         ax.axhline(s, color=sup_color, lw=0.7, ls='--',
                    alpha=0.70, zorder=8)
-        items.append((s, rtl(f'دعم {i+1}   {s:.2f}'),
+        items.append((s, mar(f'دعم {i+1}   {s:.2f}'),
                        sup_color, '#E8F4FD', sup_color, 6.5))
 
     for i, r in enumerate(res):
         ax.axhline(r, color=res_color, lw=0.7, ls='--',
                    alpha=0.70, zorder=8)
-        items.append((r, rtl(f'مقاومة {i+1}   {r:.2f}'),
+        items.append((r, mar(f'مقاومة {i+1}   {r:.2f}'),
                        res_color, '#FDEDED', res_color, 6.5))
 
     if not items:
@@ -2949,18 +2952,18 @@ def make_tech_chart(d):
     a1.set_ylabel('RSI',fontproperties=MPL_FONT_PROP_BOLD); a1.set_ylim(0,100); a1.grid(True,alpha=.3)
     mh=d['MACD_H']; cols=['#26a69a' if v>=0 else '#ef5350' for v in mh.fillna(0)]
     a2.bar(x,mh,color=cols,width=.8,alpha=.6); a2.plot(x,d['MACD'],color=BLUE_HEX,lw=1.3,label='MACD')
-    a2.plot(x,d['MACD_Sig'],color=ORANGE_HEX,lw=1.3,label=rtl('الإشارة')); a2.axhline(0,color='gray',lw=.5)
+    a2.plot(x,d['MACD_Sig'],color=ORANGE_HEX,lw=1.3,label=mar('الإشارة')); a2.axhline(0,color='gray',lw=.5)
     a2.set_ylabel('MACD',fontproperties=MPL_FONT_PROP_BOLD); a2.legend(prop=MPL_FONT_PROP,fontsize=8); a2.grid(True,alpha=.3)
-    a3.plot(x,d['ROC12'],color='#00897B',lw=1.3,label=rtl('ROC 12')); a3.axhline(0,color='gray',ls='--',lw=0.8,alpha=0.7)
+    a3.plot(x,d['ROC12'],color='#00897B',lw=1.3,label=mar('ROC 12')); a3.axhline(0,color='gray',ls='--',lw=0.8,alpha=0.7)
     a3.fill_between(x,d['ROC12'],0,where=(d['ROC12']>0),alpha=0.2,color='#43A047'); a3.fill_between(x,d['ROC12'],0,where=(d['ROC12']<0),alpha=0.2,color=RED_HEX)
-    a3.set_ylabel(rtl('ROC 12'),fontproperties=MPL_FONT_PROP_BOLD); a3.legend(prop=MPL_FONT_PROP,fontsize=8); a3.grid(True,alpha=.3); a3.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
+    a3.set_ylabel(mar('ROC 12'),fontproperties=MPL_FONT_PROP_BOLD); a3.legend(prop=MPL_FONT_PROP,fontsize=8); a3.grid(True,alpha=.3); a3.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
     plt.tight_layout(); return chart_bytes(fig)
 
 
 def make_bb_chart(d):
     d=d.tail(180).copy(); p=d[['Open','High','Low','Close','Volume']].copy()
     aps=[]
-    for col,clr,lbl in [('BB_U',RED_HEX,rtl('الحد العلوي')),('BB_M',ORANGE_HEX,rtl('المتوسط')),('BB_L','#43A047',rtl('الحد السفلي'))]:
+    for col,clr,lbl in [('BB_U',RED_HEX,mar('الحد العلوي')),('BB_M',ORANGE_HEX,mar('المتوسط')),('BB_L','#43A047',mar('الحد السفلي'))]:
         aps.append(mpf.make_addplot(d[col],color=clr,width=1.2,label=lbl))
     mc=mpf.make_marketcolors(up='#26a69a',down='#ef5350',edge='inherit',wick='inherit',volume={'up':'#80cbc4','down':'#ef9a9a'})
     st=mpf.make_mpf_style(marketcolors=mc,gridstyle=':',gridcolor='#dddddd',rc={'axes.facecolor':'#FAFAFA'})
@@ -2971,15 +2974,15 @@ def make_bb_chart(d):
 def make_dd_chart(dd):
     fig,ax=plt.subplots(figsize=(14,3.4))
     ax.fill_between(dd.index,dd.values*100,0,color=RED_HEX,alpha=.35); ax.plot(dd.index,dd.values*100,color='#B71C1C',lw=1)
-    ax.set_ylabel(rtl('التراجع %'),fontproperties=MPL_FONT_PROP_BOLD); ax.grid(True,alpha=.3); ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
+    ax.set_ylabel(mar('التراجع %'),fontproperties=MPL_FONT_PROP_BOLD); ax.grid(True,alpha=.3); ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
     plt.tight_layout(); return chart_bytes(fig)
 
 
 def make_volume_chart(d):
     d=d.tail(180).copy(); fig,ax=plt.subplots(figsize=(14,3.6)); x=d.index; vol=d['Volume']; avg=vol.rolling(20,min_periods=1).mean()
     cols=['#26a69a' if d['Close'].iloc[i]>=d['Open'].iloc[i] else '#ef5350' for i in range(len(d))]
-    ax.bar(x,vol,color=cols,alpha=.5,width=.8); ax.plot(x,avg,color='#1565C0',lw=1.5,label=rtl('متوسط 20 يوم'))
-    ax.set_ylabel(rtl('الحجم'),fontproperties=MPL_FONT_PROP_BOLD); ax.legend(prop=MPL_FONT_PROP,fontsize=8); ax.grid(True,alpha=.3); ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
+    ax.bar(x,vol,color=cols,alpha=.5,width=.8); ax.plot(x,avg,color='#1565C0',lw=1.5,label=mar('متوسط 20 يوم'))
+    ax.set_ylabel(mar('الحجم'),fontproperties=MPL_FONT_PROP_BOLD); ax.legend(prop=MPL_FONT_PROP,fontsize=8); ax.grid(True,alpha=.3); ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
     plt.tight_layout(); return chart_bytes(fig)
 
 
@@ -2987,7 +2990,7 @@ def make_gauge_chart(score):
     fig,(ax_gauge,ax_button)=plt.subplots(1,2,figsize=(12,5),gridspec_kw={'width_ratios':[3,1]})
     ax_gauge.set_xlim(-1.6,1.6); ax_gauge.set_ylim(-0.45,1.45); ax_gauge.set_aspect('equal'); ax_gauge.axis('off')
     R_OUTER=1.00; R_INNER=0.55; R_MID=(R_OUTER+R_INNER)/2; R_TICK=R_OUTER+0.13; N_PTS=80
-    segments=[(0,4,'#C62828',rtl('سلبي +')),(4,8,'#EF5350',rtl('سلبي')),(8,12,'#FFA726',rtl('حياد')),(12,16,'#66BB6A',rtl('إيجابي')),(16,20,'#2E7D32',rtl('إيجابي +'))]
+    segments=[(0,4,'#C62828',mar('سلبي +')),(4,8,'#EF5350',mar('سلبي')),(8,12,'#FFA726',mar('حياد')),(12,16,'#66BB6A',mar('إيجابي')),(16,20,'#2E7D32',mar('إيجابي +'))]
     for low,high,color,label in segments:
         t_start=np.deg2rad(180-(low/20)*180); t_end=np.deg2rad(180-(high/20)*180); theta=np.linspace(t_start,t_end,N_PTS)
         xo,yo=R_OUTER*np.cos(theta),R_OUTER*np.sin(theta); xi,yi=R_INNER*np.cos(theta),R_INNER*np.sin(theta)
@@ -3012,9 +3015,9 @@ def make_gauge_chart(score):
     ax_gauge.text(0,-0.18,f'{score}/20',ha='center',va='center',fontsize=14,fontproperties=MPL_FONT_PROP_BOLD,color='#1A1A2E')
     ax_button.axis('off'); ax_button.set_xlim(0,1); ax_button.set_ylim(0,1)
     rec,rec_color=recommendation(score)
-    circle=mpatches.Circle((0.5,0.5),0.35,facecolor=rec_color,edgecolor='#333333',linewidth=2,transform=ax_button.transAxes)
-    ax_button.add_patch(circle); ax_button.text(0.5,0.5,rtl(rec),ha='center',va='center',fontsize=25,fontproperties=MPL_FONT_PROP_BOLD,color='white',transform=ax_button.transAxes)
-    ax_button.text(0.5,0.12,f'{score}/20',ha='center',va='center',fontsize=10,fontproperties=MPL_FONT_PROP,transform=ax_button.transAxes)
+    ax_button.set_aspect('equal'); circle=mpatches.Circle((0.5,0.5),0.4,facecolor=rec_color,edgecolor='#333333',linewidth=2)
+    ax_button.add_patch(circle); ax_button.text(0.5,0.5,mar(rec),ha='center',va='center',fontsize=25,fontproperties=MPL_FONT_PROP_BOLD,color='white')
+    ax_button.text(0.5,0.02,f'{score}/20',ha='center',va='center',fontsize=10,fontproperties=MPL_FONT_PROP)
     plt.tight_layout(); return chart_bytes(fig)
 
 
@@ -3029,21 +3032,21 @@ def make_ichimoku_chart(d):
         else: body_color='#ef5350'; edge_color='#ef5350'; wick_color='#ef5350'
         ax.plot([i,i],[l,body_bottom],color=wick_color,lw=0.8,zorder=2); ax.plot([i,i],[body_top,h],color=wick_color,lw=0.8,zorder=2)
         rect=plt.Rectangle((i-W,body_bottom),2*W,body_top-body_bottom,facecolor=body_color,edgecolor=edge_color,linewidth=0.8,zorder=3); ax.add_patch(rect)
-    ax.plot(xs,d['Tenkan'].values,color='#E91E63',lw=0.7,label=rtl('التنكن (9)'),zorder=4)
-    ax.plot(xs,d['Kijun'].values,color='#1565C0',lw=0.7,label=rtl('الكيجن (26)'),zorder=4)
+    ax.plot(xs,d['Tenkan'].values,color='#E91E63',lw=0.7,label=mar('التنكن (9)'),zorder=4)
+    ax.plot(xs,d['Kijun'].values,color='#1565C0',lw=0.7,label=mar('الكيجن (26)'),zorder=4)
     sa=d['Senkou_A'].values; sb=d['Senkou_B'].values; valid=~(np.isnan(sa)|np.isnan(sb))
     if valid.sum()>1:
         xv=xs[valid]; sav,sbv=sa[valid],sb[valid]
-        ax.fill_between(xv,sav,sbv,where=(sav>=sbv),alpha=0.2,color='#4CAF50',label=rtl('سحابة صاعدة'),zorder=1)
-        ax.fill_between(xv,sav,sbv,where=(sav<sbv),alpha=0.2,color='#E53935',label=rtl('سحابة هابطة'),zorder=1)
+        ax.fill_between(xv,sav,sbv,where=(sav>=sbv),alpha=0.2,color='#4CAF50',label=mar('سحابة صاعدة'),zorder=1)
+        ax.fill_between(xv,sav,sbv,where=(sav<sbv),alpha=0.2,color='#E53935',label=mar('سحابة هابطة'),zorder=1)
         ax.plot(xv,sav,color='#4CAF50',lw=0.5,alpha=0.8,zorder=3); ax.plot(xv,sbv,color='#E53935',lw=0.5,alpha=0.8,zorder=3)
     if 'Chikou' in d.columns:
         chikou=d['Chikou'].values; valid_c=~np.isnan(chikou)
-        if valid_c.sum()>1: ax.plot(xs[valid_c],chikou[valid_c],color='#FF6F00',lw=0.7,alpha=0.85,label=rtl('الشيكو (26)'),zorder=4)
+        if valid_c.sum()>1: ax.plot(xs[valid_c],chikou[valid_c],color='#FF6F00',lw=0.7,alpha=0.85,label=mar('الشيكو (26)'),zorder=4)
     step=max(1,len(d)//6); tick_pos=xs[::step]
     tick_lbls=[str(d['Date'].iloc[i])[:7] if 'Date' in d.columns else str(d.index[i])[:7] for i in tick_pos]
     ax.set_xticks(tick_pos); ax.set_xticklabels(tick_lbls,rotation=30,fontsize=8); ax.set_xlim(-1,len(d))
-    ax.set_ylabel(rtl('السعر'),fontproperties=MPL_FONT_PROP_BOLD); ax.legend(prop=MPL_FONT_PROP,fontsize=8,loc='upper left')
+    ax.set_ylabel(mar('السعر'),fontproperties=MPL_FONT_PROP_BOLD); ax.legend(prop=MPL_FONT_PROP,fontsize=8,loc='upper left')
     plt.tight_layout(); return chart_bytes(fig)
 
 
@@ -3069,7 +3072,7 @@ def make_candle_pattern_chart(d, patterns):
     def draw_ann(ann,label_x,label_y,align,rad):
         pos=ann['pos']; bullish=ann['bullish']
         color='#1B5E20' if bullish is True else ('#B71C1C' if bullish is False else '#E65100')
-        label=rtl(ann['name']); anchor_y=ann['high'] if bullish is not False else ann['low']
+        label=mar(ann['name']); anchor_y=ann['high'] if bullish is not False else ann['low']
         ax.annotate(label,xy=(pos,anchor_y),xytext=(label_x,label_y),fontsize=8.5,color=color,ha=align,va='center',fontproperties=MPL_FONT_PROP,arrowprops=dict(arrowstyle='-|>',color=color,lw=1.1,mutation_scale=9,connectionstyle=f'arc3,rad={rad}'),bbox=dict(boxstyle='round,pad=0.32',facecolor='white',edgecolor=color,alpha=0.95,linewidth=1.0),clip_on=False,zorder=10)
     arcs_r=[0.25,0.15,0.35,0.10,0.20]; arcs_l=[-0.25,-0.15,-0.35,-0.10,-0.20]
     for k,ann in enumerate(right_anns): draw_ann(ann,col_right_x,right_ys[k],'left',arcs_r[k%len(arcs_r)])
@@ -3094,9 +3097,9 @@ def make_alligator_chart(d):
     p = d[['Open', 'High', 'Low', 'Close', 'Volume']].copy()
     aps = []; labels = []
     for col, clr, lbl in [
-        ('Alligator_Jaw',   '#1565C0', rtl('الفك (13,8)')),
-        ('Alligator_Teeth', '#E91E63', rtl('الأسنان (8,5)')),
-        ('Alligator_Lips',  '#4CAF50', rtl('الشفاه (5,3)')),
+        ('Alligator_Jaw',   '#1565C0', mar('الفك (13,8)')),
+        ('Alligator_Teeth', '#E91E63', mar('الأسنان (8,5)')),
+        ('Alligator_Lips',  '#4CAF50', mar('الشفاه (5,3)')),
     ]:
         if col in d and d[col].notna().sum() > 10:
             aps.append(mpf.make_addplot(d[col], color=clr, width=1))
@@ -3125,10 +3128,10 @@ def make_supertrend_chart(d):
     aps = []; labels = []
     if st_up.notna().any():
         aps.append(mpf.make_addplot(st_up, color='#4CAF50', width=1))
-        labels.append(rtl('صاعد'))
+        labels.append(mar('صاعد'))
     if st_down.notna().any():
         aps.append(mpf.make_addplot(st_down, color='#E53935', width=1))
-        labels.append(rtl('هابط'))
+        labels.append(mar('هابط'))
     mc = mpf.make_marketcolors(up='#26a69a', down='#ef5350', edge='inherit',
                                wick='inherit', volume={'up': '#80cbc4', 'down': '#ef9a9a'})
     sty = mpf.make_mpf_style(marketcolors=mc, gridstyle=':', gridcolor='#dddddd',
@@ -3170,6 +3173,7 @@ class Report:
         c.setFillColor(DGRAY); self._font(False, 7); c.drawString(MG, 4*mm, self.display_tk); c.drawRightString(PAGE_W-MG, 4*mm, rtl(f'الصفحة {self.pn}'))
 
     def _stitle(self, y, t):
+        y -= 7
         c = self.c; c.setFillColor(NAVY); self._font(True, 11); c.drawRightString(PAGE_W-MG, y, rtl(t))
         c.setStrokeColor(TEAL); c.setLineWidth(1.4); c.line(MG, y-4, PAGE_W-MG, y-4); return y-18
 
