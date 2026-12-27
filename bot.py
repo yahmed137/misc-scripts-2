@@ -3,6 +3,7 @@ import io
 import re
 import asyncio
 import logging
+import time as _time
 import warnings
 import urllib.request
 warnings.filterwarnings('ignore')
@@ -3193,7 +3194,8 @@ def _xdates(ax, d, n=6, pad=0, show=True):
     N = len(d); pos = np.unique(np.linspace(0, N - 1, n).astype(int))
     ax.set_xlim(-1, N + pad)
     ax.set_xticks(pos)
-    ax.set_xticklabels([d.index[i].strftime('%b %y') for i in pos] if show else [], fontsize=8.8)
+    _fmt = '%d %b' if N <= 80 else '%b %y'
+    ax.set_xticklabels([d.index[i].strftime(_fmt) for i in pos] if show else [], fontsize=8.8)
 
 
 def _price_fmt(ax):
@@ -3398,12 +3400,14 @@ def make_candle_pattern_chart(d, patterns):
     d = d.tail(60).copy(); N = len(d)
     items = pattern_items(d, patterns)
     fig, a = plt.subplots(figsize=(_CW_, 3.25)); _candles(a, d, .6); _theme(a); _price_fmt(a); _xdates(a, d, 7)
-    rng = float(d['High'].max() - d['Low'].min()); a.set_ylim(float(d['Low'].min()) - rng * .12, float(d['High'].max()) + rng * .12)
+    rng = float(d['High'].max() - d['Low'].min()); a.set_ylim(float(d['Low'].min()) - rng * .16, float(d['High'].max()) + rng * .16)
     for n, i, dt, nm, b in items:
         clr = C_UP if b is True else C_DN if b is False else C_GOLD
         y = float(d['Low'].iloc[i]) - rng * .05 if b is True else float(d['High'].iloc[i]) + rng * .05
-        a.annotate(str(n), xy=(i, y), ha='center', va='center', fontsize=8.5, color='white', fontweight='bold',
-                   bbox=dict(boxstyle='circle,pad=0.28', fc=clr, ec='white', lw=1), zorder=9)
+        anchor = float(d['Low'].iloc[i]) if b is True else float(d['High'].iloc[i])
+        a.annotate(str(n), xy=(i, anchor), xytext=(0, -15 if b is True else 15), textcoords='offset points', ha='center', va='center',
+                   fontsize=6.2, color='white', fontweight='bold', bbox=dict(boxstyle='circle,pad=0.16', fc=clr, ec='none'), zorder=9,
+                   arrowprops=dict(arrowstyle='-', color=clr, lw=.5, shrinkA=0, shrinkB=1.5))
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.09); return chart_bytes(fig)
 
 
@@ -4384,8 +4388,8 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
     C_24='#E65100'; C_E='#6A1B9A'; C_A='#00695C' if is_bull else '#880E4F'; C_P0='#FF6F00'
     mc=mpf.make_marketcolors(up='#26A69A',down='#EF5350',edge='inherit',wick='inherit')
     sty=mpf.make_mpf_style(marketcolors=mc,gridcolor='#EEEEEE',gridstyle='-',facecolor='#FAFBFC',y_on_right=False,rc={'font.size':10,'grid.alpha':0.2})
-    fig,axes=mpf.plot(df_z,type='candle',style=sty,figsize=(16,8),returnfig=True,volume=False)
-    ax=axes[0]; fig.subplots_adjust(left=0.04,right=0.96,top=0.92,bottom=0.06)
+    fig,axes=mpf.plot(df_z,type='candle',style=sty,figsize=(17,10),returnfig=True,volume=False)
+    ax=axes[0]; fig.subplots_adjust(left=0.035,right=0.885,top=0.93,bottom=0.055)
     ax.plot(zb,v,color=C_W,lw=2.5,zorder=6,alpha=0.8); ax.scatter(zb,v,s=120,facecolors='none',edgecolors=C_W,linewidths=2.5,zorder=7)
     ax.scatter([zb[0]],[v[0]],s=160,facecolors='none',edgecolors=C_P0,linewidths=3,zorder=8)
     ext=zb[5]+8
@@ -4402,15 +4406,15 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
     ax.annotate('',xy=(arrow_land_zb,arrow_land_price),xytext=(zb[5],entry),arrowprops=dict(arrowstyle='-|>',color=C_A,lw=3.0,mutation_scale=22,connectionstyle='arc3,rad=0.15' if is_bull else 'arc3,rad=-0.15'),zorder=8)
     price_range=max(v)-min(v); label_offset=price_range*0.08
     pct_y=arrow_land_price+label_offset if is_bull else arrow_land_price-label_offset
-    ax.text(arrow_land_zb,pct_y,f'{pct:+.1f}%',fontsize=13,fontweight='bold',color=C_A,ha='center',va='bottom' if is_bull else 'top',fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=C_A,alpha=0.9,lw=0.8),zorder=10)
+    ax.text(arrow_land_zb,pct_y,f'{pct:+.1f}%',fontsize=15,fontweight='bold',color=C_A,ha='center',va='bottom' if is_bull else 'top',fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=C_A,alpha=0.9,lw=0.8),zorder=10)
     for i in range(6):
         is_low=pts[i]['type']=='L'; dt_str=pts[i]['date'].strftime('%b %d'); label_color=C_P0 if i==0 else C_W
         dx=-38 if i%2==0 else 38   # angled leader line (clearly not a candle wick)
         dy=-34 if is_low else 34
-        ax.annotate(f'P{i}  {v[i]:.2f}\n{dt_str}',xy=(zb[i],v[i]),xytext=(dx,dy),textcoords='offset points',ha='center',va='top' if is_low else 'bottom',fontsize=8.5,fontweight='bold',color=label_color,fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=label_color,alpha=0.95,lw=0.6),arrowprops=dict(arrowstyle='-',color=label_color,lw=1.0,ls=(0,(3,2)),shrinkA=0,shrinkB=7,relpos=(0.5,0.0) if not is_low else (0.5,1.0)))
+        ax.annotate(f'P{i}  {v[i]:.2f}\n{dt_str}',xy=(zb[i],v[i]),xytext=(dx,dy),textcoords='offset points',ha='center',va='top' if is_low else 'bottom',fontsize=10.5,fontweight='bold',color=label_color,fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=label_color,alpha=0.95,lw=0.6),arrowprops=dict(arrowstyle='-',color=label_color,lw=1.0,ls=(0,(3,2)),shrinkA=0,shrinkB=7,relpos=(0.5,0.0) if not is_low else (0.5,1.0)))
     direction_ar=mar('ولفي صاعد') if is_bull else mar('ولفي هابط')
     FF=[ARABIC_FONT,'DejaVu Sans']
-    ax.set_title(f'{ticker_code}  |  {mar(company)}  |  {direction_ar}  |  {mar(tf_label)}',fontsize=15,fontweight='bold',pad=16,color='#212121',fontfamily=FF)
+    ax.set_title(f'{ticker_code}  |  {mar(company)}  |  {direction_ar}  |  {mar(tf_label)}',fontsize=18,fontweight='bold',pad=16,color='#212121',fontfamily=FF)
     ax.set_ylabel('')
     bc='#E8F5E9' if is_bull else '#FFEBEE'; bt='#2E7D32' if is_bull else '#C62828'
     info_lines=[mar(company),'-'*22,
@@ -4419,8 +4423,18 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
         f"{mar('4 ← 1')}  :  \u2066{target:.2f}\u2069",
         f"{mar('النسبة')}  :  \u2066{pct:+.1f}%\u2069",
         f"{mar('الفاصل')}  :  {mar(tf_label)}"]
-    ax.text(0.01,0.03,'\n'.join(info_lines),transform=ax.transAxes,fontsize=10,fontweight='bold',color=bt,fontfamily=FF,verticalalignment='bottom',horizontalalignment='left',multialignment='right',bbox=dict(boxstyle='round,pad=0.6',facecolor=bc,edgecolor=bt,alpha=0.92,lw=1.2),zorder=10)
-    plt.tight_layout(); buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=150,bbox_inches='tight'); plt.close(fig); buf.seek(0); return buf
+    ax.text(0.01,0.03,'\n'.join(info_lines),transform=ax.transAxes,fontsize=12,fontweight='bold',color=bt,fontfamily=FF,verticalalignment='bottom',horizontalalignment='left',multialignment='right',bbox=dict(boxstyle='round,pad=0.6',facecolor=bc,edgecolor=bt,alpha=0.92,lw=1.2),zorder=10)
+    # QR code of the bot (right column, outside the candles)
+    try:
+        _lk = get_bot_link(); _qb = make_qr_png(_lk, 8) if _lk else None
+        if _qb is not None:
+            from PIL import Image as _PI
+            axq = fig.add_axes([0.905, 0.835, 0.075, 0.075 * 17 / 10]); axq.imshow(np.array(_PI.open(_qb).convert('RGB'))); axq.axis('off')
+            fig.text(0.9425, 0.825, mar('البوت على تيليجرام'), ha='center', va='top', fontsize=10.5, fontweight='bold', color='#1B2A4E', fontfamily=FF)
+            fig.text(0.9425, 0.805, mar('امسح الرمز لفتح البوت'), ha='center', va='top', fontsize=9, color='#6B7588', fontfamily=FF)
+    except Exception as _e:
+        logger.warning(f'wolfe QR failed: {_e}')
+    buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=130,bbox_inches='tight'); plt.close(fig); buf.seek(0); return buf
 
 
 def process_ticker(ticker, period, interval, resample_rule=None):
@@ -5118,6 +5132,33 @@ TF_MAP = {
     '1w':  {'ar': 'أسبوعي',   'en': 'Weekly',   'interval': '1wk',  'period': '5y',  'resample': None},
 }
 
+# Cache of Wolfe scans per timeframe (seconds). Within the TTL a repeated scan re-sends the stored
+# charts by Telegram file_id (no new scan, no re-plot, no re-upload) -> much lower server load.
+WOLFE_CACHE_TTL = {'30m': 15 * 60, '1h': 30 * 60, '2h': 60 * 60, '4h': 2 * 3600, '1d': 4 * 3600, '1w': 24 * 3600}
+WOLFE_CACHE = {}      # tf_key -> {'ts': float, 'bull': [...], 'bear': [...]}
+_WOLFE_LOCKS = {}
+
+
+def _wolfe_fresh(tf_key):
+    c = WOLFE_CACHE.get(tf_key)
+    return bool(c) and (_time.time() - c['ts']) < WOLFE_CACHE_TTL.get(tf_key, 900)
+
+
+async def _send_wolfe_photo(bot, chat_id, item, lbl):
+    """Send the item's chart: by cached file_id when possible, otherwise plot + upload and remember the new file_id."""
+    fid = item.setdefault('fid', {}).get(lbl)
+    if fid:
+        try:
+            await bot.send_photo(chat_id=chat_id, photo=fid); return
+        except Exception as e:
+            logger.warning(f"cached file_id failed for {item['ticker']}: {e}")
+            item['fid'].pop(lbl, None)
+    buf = plot_wolfe_chart(item['ticker'], item['_df'], item['_r'], lbl)
+    msg = await bot.send_photo(chat_id=chat_id, photo=buf)
+    try: item['fid'][lbl] = msg.photo[-1].file_id
+    except Exception: pass
+
+
 def tf_label(tf_key: str, lang: str) -> str:
     """Get the timeframe label in the correct language."""
     return TF_MAP.get(tf_key, {}).get(lang, tf_key)
@@ -5385,41 +5426,32 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="Markdown",
         )
 
-        loop = asyncio.get_event_loop()
-        results, ohlc_data = await loop.run_in_executor(
-            _executor, scan_tickers,
-            TADAWUL_TICKERS, period, interval, resample_rule,
-        )
-
-        bullish_list = []
-        bearish_list = []
-        is_intraday  = interval not in ('1d', '1wk')
-
-        for tk, patterns in results.items():
-            for r in patterns:
-                pct  = ((r['target_price'] - r['entry_price']) / r['entry_price']) * 100
-                item = {
-                    'ticker':     tk,
-                    'name':       get_name(tk),
-                    'last_close': r['last_close'],
-                    'entry':      round(r['entry_price'], 2),
-                    'target':     r['target_price'],
-                    'pct':        round(pct, 1),
-                    'p5_date': (
-                        r['points'][5]['date'].strftime('%Y-%m-%d %H:%M')
-                        if is_intraday
-                        else r['points'][5]['date'].strftime('%Y-%m-%d')
-                    ),
-                    '_r':  r,
-                    '_df': ohlc_data[tk],
-                }
-                if r['direction'] == 'Bullish':
-                    bullish_list.append(item)
-                else:
-                    bearish_list.append(item)
-
-        bullish_list.sort(key=lambda x: x['pct'], reverse=True)
-        bearish_list.sort(key=lambda x: x['pct'])
+        lock = _WOLFE_LOCKS.setdefault(tf_key, asyncio.Lock())
+        async with lock:
+            if not _wolfe_fresh(tf_key):
+                loop = asyncio.get_event_loop()
+                results, ohlc_data = await loop.run_in_executor(
+                    _executor, scan_tickers,
+                    TADAWUL_TICKERS, period, interval, resample_rule,
+                )
+                bl, br = [], []
+                is_intraday = interval not in ('1d', '1wk')
+                for tk, patterns in results.items():
+                    for r in patterns:
+                        pct = ((r['target_price'] - r['entry_price']) / r['entry_price']) * 100
+                        item = {
+                            'ticker': tk, 'name': get_name(tk), 'last_close': r['last_close'],
+                            'entry': round(r['entry_price'], 2), 'target': r['target_price'], 'pct': round(pct, 1),
+                            'p5_date': (r['points'][5]['date'].strftime('%Y-%m-%d %H:%M') if is_intraday
+                                        else r['points'][5]['date'].strftime('%Y-%m-%d')),
+                            '_r': r, '_df': ohlc_data[tk], 'fid': {},
+                        }
+                        (bl if r['direction'] == 'Bullish' else br).append(item)
+                bl.sort(key=lambda x: x['pct'], reverse=True)
+                br.sort(key=lambda x: x['pct'])
+                WOLFE_CACHE[tf_key] = {'ts': _time.time(), 'bull': bl, 'bear': br}
+        bullish_list = WOLFE_CACHE[tf_key]['bull']
+        bearish_list = WOLFE_CACHE[tf_key]['bear']
 
         show_bull = direction in ('bullish', 'both')
         show_bear = direction in ('bearish', 'both')
@@ -5444,10 +5476,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             for item in bullish_list:
                 try:
-                    buf = plot_wolfe_chart(
-                        item['ticker'], item['_df'], item['_r'], lbl
-                    )
-                    await context.bot.send_photo(chat_id=chat_id, photo=buf)
+                    await _send_wolfe_photo(context.bot, chat_id, item, lbl)
                 except Exception as e:
                     logger.error(f"Chart error {item['ticker']}: {e}")
                 msg = t('wolfe_card_bullish', lang,
@@ -5468,10 +5497,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             for item in bearish_list:
                 try:
-                    buf = plot_wolfe_chart(
-                        item['ticker'], item['_df'], item['_r'], lbl
-                    )
-                    await context.bot.send_photo(chat_id=chat_id, photo=buf)
+                    await _send_wolfe_photo(context.bot, chat_id, item, lbl)
                 except Exception as e:
                     logger.error(f"Chart error {item['ticker']}: {e}")
                 msg = t('wolfe_card_bearish', lang,
