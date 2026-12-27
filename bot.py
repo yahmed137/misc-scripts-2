@@ -1622,7 +1622,7 @@ def compute_indicators(df):
     d['OBV'] = (np.sign(c.diff()) * v).fillna(0).cumsum()
     tp = (h + l + c) / 3
     cumsum_vol = v.cumsum().replace(0, np.nan)
-    d['VWAP'] = (tp * v).cumsum() / cumsum_vol
+    d['VWAP'] = (tp * v).rolling(20, min_periods=1).sum() / v.rolling(20, min_periods=1).sum().replace(0, np.nan)
     plus_dm = h.diff().clip(lower=0)
     minus_dm = (-l.diff()).clip(lower=0)
     plus_dm = plus_dm.where(plus_dm > minus_dm, 0)
@@ -1766,11 +1766,11 @@ def gen_signals(d):
     sig = {}
     last = d.iloc[-1]
     c = float(last['Close'])
-    for col, lbl in [('SMA20','السعر مقابل SMA 20'),('SMA50','السعر مقابل SMA 50'),('SMA200','السعر مقابل SMA 200')]:
+    for col, lbl in [('SMA7','السعر مقابل SMA 7'),('SMA20','السعر مقابل SMA 20'),('SMA50','السعر مقابل SMA 50'),('SMA200','السعر مقابل SMA 200')]:
         v = float(last[col]) if pd.notna(last[col]) else None
         if v is not None:
             sig[lbl] = ('صاعد ▲', 1) if c > v else ('هابط ▼', -1)
-    for col, lbl in [('EMA20','السعر مقابل EMA 20'),('EMA50','السعر مقابل EMA 50'),('EMA200','السعر مقابل EMA 200')]:
+    for col, lbl in [('EMA7','السعر مقابل EMA 7'),('EMA20','السعر مقابل EMA 20'),('EMA50','السعر مقابل EMA 50'),('EMA200','السعر مقابل EMA 200')]:
         v = float(last[col]) if pd.notna(last[col]) else None
         if v is not None:
             sig[lbl] = ('صاعد ▲', 1) if c > v else ('هابط ▼', -1)
@@ -2452,6 +2452,8 @@ def find_sr(df, d_ind=None, n_levels=8):
     sup_scored = cluster_score(raw_sup); res_scored = cluster_score(raw_res)
     sup_below = [(p,s) for p,s in sup_scored if p < cur]
     res_above = [(p,s) for p,s in res_scored if p > cur]
+    _s2 = [(p,s_) for p,s_ in sup_below if p >= cur*0.6]; sup_below = _s2 or sup_below
+    _r2 = [(p,s_) for p,s_ in res_above if p <= cur*1.4]; res_above = _r2 or res_above
     sup_top = sorted(sup_below, key=lambda x: -x[1])[:n_levels]
     res_top = sorted(res_above, key=lambda x: -x[1])[:n_levels]
     sup_final = sorted([p for p,_ in sup_top], reverse=True)
@@ -2654,11 +2656,11 @@ def gen_technical_review(d, sig, score, sup, res, info=None, patterns=None, dive
         t1_up = c_price + 1.0 * atr_val; t2_up = c_price + 2.0 * atr_val
         t1_dn = c_price - 1.0 * atr_val; t2_dn = c_price - 2.0 * atr_val
         sr_parts.append(f'ATR ({atr_val:.2f}): الأهداف الصعودية {t1_up:.2f} و {t2_up:.2f}. مستويات التوقف {t1_dn:.2f} و {t2_dn:.2f}.')
-    nearest_s = sup[0] if sup and sup[0] < c_price else None
     nearest_r = res[0] if res and res[0] > c_price else None
-    if nearest_s and nearest_r and (c_price - nearest_s) > 0:
-        rr = (nearest_r - c_price) / (c_price - nearest_s)
-        sr_parts.append(f'نسبة العائد إلى المخاطرة (R:R): {rr:.1f}x (مسافة الصعود إلى أقرب مقاومة مقارنةً بمسافة الهبوط إلى أقرب دعم).')
+    if nearest_r:
+        _risk = max(c_price - (sup[0] if sup and sup[0] < c_price else c_price), (atr_val or 0), c_price * 0.01)
+        rr = (nearest_r - c_price) / _risk
+        sr_parts.append(f'نسبة العائد إلى المخاطرة (R:R): {rr:.1f}x — الهدف أقرب مقاومة ({nearest_r:.2f}) والوقف على بعد {_risk:.2f} ريال من السعر (الأبعد بين أقرب دعم و ATR).')
     if not sr_parts:
         sr_parts.append('لم يتم رصد مستويات دعم أو مقاومة واضحة في الفترة المحللة.')
     sections.append(('مستويات الدعم والمقاومة والأهداف السعرية', ' '.join(sr_parts)))
@@ -2697,12 +2699,12 @@ def gen_technical_review(d, sig, score, sup, res, info=None, patterns=None, dive
     w52_low  = info.get('fiftyTwoWeekLow')  if info else None
     if w52_high and w52_low and float(w52_high) != float(w52_low):
         pos_pct   = (c_price - float(w52_low)) / (float(w52_high) - float(w52_low)) * 100
-        dist_high = (float(w52_high) - c_price) / c_price * 100
-        dist_low  = (c_price - float(w52_low))  / c_price * 100
+        dist_high = (float(w52_high) - c_price) / float(w52_high) * 100
+        dist_low  = (c_price - float(w52_low))  / float(w52_low) * 100
         sections.append(('الموقع من نطاق 52 أسبوع',
                           f'السعر الحالي يقع عند {pos_pct:.1f}% من النطاق السنوي '
                           f'(أدنى 52 أسبوع: {float(w52_low):.2f} — أعلى 52 أسبوع: {float(w52_high):.2f}). '
-                          f'المسافة من القمة: {dist_high:.1f}%. المسافة من القاع: {dist_low:.1f}%.'))
+                          f'السعر أدنى من القمة بنسبة {dist_high:.1f}% وأعلى من القاع بنسبة {dist_low:.1f}%.'))
 
     cci_val   = float(last['CCI'])   if pd.notna(last['CCI'])   else None
     willr     = float(last['WILLR']) if pd.notna(last['WILLR']) else None
@@ -3153,6 +3155,8 @@ def make_supertrend_chart(d):
 from matplotlib.ticker import FuncFormatter as _FF
 C_UP, C_DN, C_INK, C_MUTE, C_GRID = '#089981', '#F23645', '#131722', '#787B86', '#F0F3FA'
 C_BLUE, C_VIO, C_GOLD, C_PINK = '#2962FF', '#9C27B0', '#FF9800', '#E91E63'
+C_GRN, C_BRN = '#00A152', '#795548'
+LW = .55  # thinnest readable indicator line
 _CW_ = 8.4  # figure width (inches) -> text stays readable when scaled into the PDF card
 
 
@@ -3213,7 +3217,7 @@ def _legend(ax, loc='upper left', ncol=1, fs=9):
 def _volume_pane(ax, d):
     x = np.arange(len(d)); up = (d['Close'].values >= d['Open'].values)
     ax.bar(x, d['Volume'].values, width=.7, color=np.where(up, '#08998166', '#F2364566'), zorder=3)
-    ax.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.0, zorder=4)
+    ax.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=LW, zorder=4)
     _theme(ax); _vol_fmt(ax); ax.tick_params(labelbottom=False)
 
 
@@ -3242,15 +3246,15 @@ def make_main_chart(d, sup=None, res=None):
     sup = list(sup or [])[:5]; res = list(res or [])[:5]; d = d.tail(150).copy(); N = len(d)
     fig, a, b = _price_axes((_CW_, 6.2))
     _candles(a, d)
-    for col, clr, lw in (('SMA50', C_BLUE, 1.3), ('SMA200', C_INK, 1.3)):
-        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=lw, alpha=.9, zorder=5, label=col.replace('SMA', 'SMA '))
+    for col, clr, lw in (('SMA7', C_GRN, LW), ('SMA20', C_BLUE, LW), ('SMA50', C_DN, LW), ('SMA200', C_BRN, LW)):
+        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=lw, alpha=1, zorder=5, label=col.replace('SMA', 'SMA '))
     lo, hi = float(d['Low'].min()), float(d['High'].max())
     levels = [(r, C_DN, f'R{i+1}') for i, r in enumerate(res)] + [(s, C_UP, f'S{i+1}') for i, s in enumerate(sup)]
     levels = [t for t in levels if lo - (hi - lo) * .12 <= t[0] <= hi + (hi - lo) * .12]
     ymin = min([lo] + [t[0] for t in levels]); ymax = max([hi] + [t[0] for t in levels]); pad = (ymax - ymin) * .06
     a.set_ylim(ymin - pad, ymax + pad)
     for v, clr, nm in levels:
-        a.axhline(v, color=clr, lw=.7, ls=(0, (4, 3)), alpha=.75, zorder=2)
+        a.axhline(v, color=clr, lw=.45, ls=(0, (4, 3)), alpha=.75, zorder=2)
     ys = _spread([t[0] for t in levels], ymin - pad, ymax + pad, (ymax - ymin) * .045)
     for (v, clr, nm), y in zip(levels, ys):
         _tag(a, N + 1.5, y, f'{nm}  {v:.2f}', clr, 8.4)
@@ -3260,7 +3264,7 @@ def make_main_chart(d, sup=None, res=None):
     a.tick_params(labelbottom=False); a.set_xlim(-1, N + 1)
     _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N + 1)
     h, l = a.get_legend_handles_labels()
-    if h: _legend(a, 'upper left', 2)
+    if h: _legend(a, 'upper left', 4)
     fig.subplots_adjust(left=.02, right=.80, top=.98, bottom=.07)
     _tag(a, N + 1.5, last, f'{last:.2f}', C_INK, 8.8)
     return chart_bytes(fig)
@@ -3270,18 +3274,18 @@ def _ma_chart(d, cols, size=(_CW_, 5.6)):
     d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes(size, vol=False)
     _candles(a, d)
     for col, clr, lbl in cols:
-        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=1.0, label=lbl, zorder=5)
+        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=LW, label=lbl, zorder=5)
     _theme(a); _price_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 4)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return fig, a, d
 
 
 def make_price_chart(d, sup=None, res=None):
-    fig, a, d2 = _ma_chart(d, [('SMA20', C_BLUE, 'SMA 20'), ('SMA50', C_DN, 'SMA 50'), ('SMA100', C_VIO, 'SMA 100'), ('SMA200', C_INK, 'SMA 200')])
+    fig, a, d2 = _ma_chart(d, [('SMA7', C_GRN, 'SMA 7'), ('SMA20', C_BLUE, 'SMA 20'), ('SMA50', C_DN, 'SMA 50'), ('SMA200', C_BRN, 'SMA 200')])
     return chart_bytes(fig)
 
 
 def make_ema_chart(d, sup=None, res=None):
-    fig, a, d2 = _ma_chart(d, [('EMA20', C_BLUE, 'EMA 20'), ('EMA50', C_DN, 'EMA 50'), ('EMA100', C_VIO, 'EMA 100'), ('EMA200', C_INK, 'EMA 200')])
+    fig, a, d2 = _ma_chart(d, [('EMA7', C_GRN, 'EMA 7'), ('EMA20', C_BLUE, 'EMA 20'), ('EMA50', C_DN, 'EMA 50'), ('EMA200', C_BRN, 'EMA 200')])
     return chart_bytes(fig)
 
 
@@ -3294,7 +3298,7 @@ def make_supertrend_chart(d):
     d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes((_CW_, 5.6), vol=False); _candles(a, d)
     st_val, st_dir = _compute_supertrend(d); x = np.arange(N)
     up = st_val.where(st_dir == 1).values; dn = st_val.where(st_dir == -1).values
-    a.plot(x, up, color=C_UP, lw=1.0, label=mar('صاعد'), zorder=5); a.plot(x, dn, color=C_DN, lw=1.0, label=mar('هابط'), zorder=5)
+    a.plot(x, up, color=C_UP, lw=LW, label=mar('صاعد'), zorder=5); a.plot(x, dn, color=C_DN, lw=LW, label=mar('هابط'), zorder=5)
     _theme(a); _price_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 2)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return chart_bytes(fig)
 
@@ -3304,15 +3308,15 @@ def make_tech_chart(d):
     fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 6.4), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
     r = d['RSI'].values
     a1.axhspan(70, 100, color=C_DN, alpha=.07); a1.axhspan(0, 30, color=C_UP, alpha=.07)
-    a1.plot(x, r, color=C_VIO, lw=1.0); [a1.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#B2B5BE'), (30, C_UP))]
+    a1.plot(x, r, color=C_VIO, lw=LW); [a1.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#B2B5BE'), (30, C_UP))]
     a1.set_ylim(0, 100); a1.set_yticks([30, 50, 70]); _theme(a1); a1.set_title('RSI (14)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _tag(a1, N + .8, r[-1], f'{r[-1]:.1f}', C_VIO, 8.2)
     mh = d['MACD_H'].fillna(0).values
     a2.bar(x, mh, width=.7, color=np.where(mh >= 0, '#08998166', '#F2364566'), zorder=3)
-    a2.plot(x, d['MACD'].values, color=C_BLUE, lw=1.0, label='MACD'); a2.plot(x, d['MACD_Sig'].values, color=C_GOLD, lw=1.0, label=mar('الإشارة'))
+    a2.plot(x, d['MACD'].values, color=C_BLUE, lw=LW, label='MACD'); a2.plot(x, d['MACD_Sig'].values, color=C_GOLD, lw=LW, label=mar('الإشارة'))
     a2.axhline(0, color='#B2B5BE', lw=.8); _theme(a2); a2.set_title('MACD (12, 26, 9)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3); _legend(a2, 'upper right', 2, 8.5)
     roc = d['ROC12'].values
-    a3.plot(x, roc, color='#00897B', lw=1.0); a3.axhline(0, color='#B2B5BE', lw=.8)
+    a3.plot(x, roc, color='#00897B', lw=LW); a3.axhline(0, color='#B2B5BE', lw=.8)
     a3.fill_between(x, roc, 0, where=roc >= 0, color=C_UP, alpha=.2); a3.fill_between(x, roc, 0, where=roc < 0, color=C_DN, alpha=.2)
     _theme(a3); a3.set_title('ROC (12)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _xdates(a3, d, 6, pad=0); a3.set_xlim(-1, N + 1)
@@ -3322,8 +3326,8 @@ def make_tech_chart(d):
 def make_bb_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 6.0)); _candles(a, d)
     a.fill_between(x, d['BB_L'].values, d['BB_U'].values, color=C_BLUE, alpha=.08, zorder=1)
-    a.plot(x, d['BB_U'].values, color=C_DN, lw=1.0, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=1.0, ls='--', label=mar('المتوسط'))
-    a.plot(x, d['BB_L'].values, color=C_UP, lw=1.0, label=mar('الحد السفلي'))
+    a.plot(x, d['BB_U'].values, color=C_DN, lw=LW, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=LW, ls='--', label=mar('المتوسط'))
+    a.plot(x, d['BB_L'].values, color=C_UP, lw=LW, label=mar('الحد السفلي'))
     _theme(a); _price_fmt(a); a.tick_params(labelbottom=False); _legend(a, 'upper left', 3)
     _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.07); return chart_bytes(fig)
@@ -3331,7 +3335,7 @@ def make_bb_chart(d):
 
 def make_dd_chart(dd):
     v = dd.values * 100; x = np.arange(len(v)); fig, a = plt.subplots(figsize=(_CW_, 3.3))
-    a.fill_between(x, v, 0, color=C_DN, alpha=.25); a.plot(x, v, color=C_DN, lw=1.0)
+    a.fill_between(x, v, 0, color=C_DN, alpha=.25); a.plot(x, v, color=C_DN, lw=LW)
     i = int(np.argmin(v)); a.scatter([i], [v[i]], color=C_INK, s=28, zorder=6)
     a.annotate(f'{v[i]:.1f}%', xy=(i, v[i]), xytext=(8, 8), textcoords='offset points', fontsize=9, color=C_INK, fontproperties=_fp(True, 9.5))
     _theme(a); a.yaxis.set_major_formatter(_FF(lambda t, p: f'{t:.0f}%')); a.set_xlim(-1, len(v))
@@ -3343,14 +3347,14 @@ def make_volume_chart(d):
     d = d.tail(150).copy(); N = len(d); fig, a = plt.subplots(figsize=(_CW_, 3.4)); x = np.arange(N)
     up = d['Close'].values >= d['Open'].values
     a.bar(x, d['Volume'].values, width=.72, color=np.where(up, '#08998166', '#F2364566'), zorder=3)
-    a.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.0, label=mar('متوسط 20 يوم'), zorder=4)
+    a.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=LW, label=mar('متوسط 20 يوم'), zorder=4)
     _theme(a); _vol_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 1)
     fig.subplots_adjust(left=.02, right=.93, top=.97, bottom=.1); return chart_bytes(fig)
 
 
 def make_ichimoku_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 5.8), vol=False); _candles(a, d, .55)
-    a.plot(x, d['Tenkan'].values, color=C_PINK, lw=1.0, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=1.0, label=mar('الكيجن (26)'), zorder=5)
+    a.plot(x, d['Tenkan'].values, color=C_PINK, lw=LW, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=LW, label=mar('الكيجن (26)'), zorder=5)
     sa = d['Senkou_A'].values; sb = d['Senkou_B'].values; v = ~(np.isnan(sa) | np.isnan(sb))
     if v.sum() > 1:
         a.fill_between(x[v], sa[v], sb[v], where=sa[v] >= sb[v], color=C_UP, alpha=.18, label=mar('سحابة صاعدة'), zorder=1)
@@ -3358,7 +3362,7 @@ def make_ichimoku_chart(d):
         a.plot(x[v], sa[v], color=C_UP, lw=.8, alpha=.8); a.plot(x[v], sb[v], color=C_DN, lw=.8, alpha=.8)
     if 'Chikou' in d.columns:
         ch = d['Chikou'].values; m = ~np.isnan(ch)
-        if m.sum() > 1: a.plot(x[m], ch[m], color='#E08A1E', lw=1.1, alpha=.9, label=mar('الشيكو (26)'), zorder=4)
+        if m.sum() > 1: a.plot(x[m], ch[m], color='#E08A1E', lw=LW, alpha=.9, label=mar('الشيكو (26)'), zorder=4)
     _theme(a); _price_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 3, 8.6)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return chart_bytes(fig)
 
@@ -3380,7 +3384,7 @@ def make_candle_pattern_chart(d, patterns):
         clr = C_UP if b is True else C_DN if b is False else '#E08A1E'
         y = float(d['Low'].iloc[i]) - rng * .045 if b is True else float(d['High'].iloc[i]) + rng * .045
         a.annotate(str(n), xy=(i, y), ha='center', va='center', fontsize=8.5, color='white', fontweight='bold',
-                   bbox=dict(boxstyle='circle,pad=0.28', fc=clr, ec='white', lw=1), zorder=9)
+                   bbox=dict(boxstyle='circle,pad=0.28', fc=clr, ec='white', lw=LW), zorder=9)
     if rows:
         lg = fig.add_subplot(gs[1]); lg.axis('off'); lg.set_xlim(0, 1); lg.set_ylim(0, rows)
         for n, (i, nm, dt, b) in enumerate(items, 1):
@@ -3398,11 +3402,11 @@ def make_cci_willr_chart(d):
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(_CW_, 5.6), sharex=True, gridspec_kw={'hspace': .14})
     cci = d['CCI'].values
     a1.axhspan(100, max(250, np.nanmax(cci) + 10), color=C_DN, alpha=.07); a1.axhspan(min(-250, np.nanmin(cci) - 10), -100, color=C_UP, alpha=.07)
-    a1.plot(x, cci, color=C_VIO, lw=1.0); [a1.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((100, C_DN), (0, '#B2B5BE'), (-100, C_UP))]
+    a1.plot(x, cci, color=C_VIO, lw=LW); [a1.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((100, C_DN), (0, '#B2B5BE'), (-100, C_UP))]
     _theme(a1); a1.set_title('CCI (20)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3); _tag(a1, N + .8, cci[-1], f'{cci[-1]:.0f}', C_VIO, 8.2)
     wr = d['WILLR'].values
     a2.axhspan(-20, 0, color=C_DN, alpha=.07); a2.axhspan(-100, -80, color=C_UP, alpha=.07)
-    a2.plot(x, wr, color='#0097A7', lw=1.0); [a2.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((-20, C_DN), (-50, '#B2B5BE'), (-80, C_UP))]
+    a2.plot(x, wr, color='#0097A7', lw=LW); [a2.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((-20, C_DN), (-50, '#B2B5BE'), (-80, C_UP))]
     a2.set_ylim(-102, 2); _theme(a2); a2.set_title('Williams %R (14)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _tag(a2, N + .8, wr[-1], f'{wr[-1]:.0f}', '#0097A7', 8.2); _xdates(a2, d, 6); a2.set_xlim(-1, N + 1)
     fig.subplots_adjust(left=.02, right=.93, top=.96, bottom=.07); return chart_bytes(fig)
@@ -4043,14 +4047,13 @@ class ProReport(Report):
             self.T(bx + bw / 2, byy - 5 * mm, f'{pos52 * 100:.0f}% من النطاق السنوي', 8, True, P_NAVY, 'c')
             y -= 25 * mm
         # QR + disclaimer
-        self._qr_card(MG, 28 * mm, 66 * mm, 30 * mm)
         self.T(PAGE_W - MG, 50 * mm, 'تنبيه مهم', 9, True, P_NAVY)
-        self.para(45 * mm, 'هذا التقرير آلي ومبني على بيانات تاريخية ومؤشرات فنية لأغراض معلوماتية فقط، وليس توصية استثمارية. الأداء السابق لا يضمن النتائج المستقبلية.', PAGE_W - MG, CW - 74 * mm, 8, 4.8 * mm, P_MUTE)
+        self.para(45 * mm, 'هذا التقرير آلي ومبني على بيانات تاريخية ومؤشرات فنية لأغراض معلوماتية فقط، وليس توصية استثمارية. الأداء السابق لا يضمن النتائج المستقبلية.', PAGE_W - MG, CW, 8, 4.8 * mm, P_MUTE)
         self.foot()
 
         # ===== Page 2: chart + levels =====
         y = self.page('الرسم البياني ومستويات الدعم والمقاومة')
-        y = self.chart_card(y, imgs['main'], 126 * mm)
+        y = self.chart_card(y, imgs['main'], 108 * mm)
         y = self.sec(y, 'مستويات الدعم والمقاومة')
         hw = (CW - 5 * mm) / 2
         srows = [(f'{s:.2f}', f'{(s / price - 1) * 100:+.1f}%') for s in sup[:6]]
@@ -4064,6 +4067,23 @@ class ProReport(Report):
                 if i % 2 == 0: c.setFillColor(P_TINT); c.rect(x0 + 1 * mm, yy, hw - 2 * mm, 6.2 * mm, fill=1, stroke=0)
                 self.T(x0 + hw - 4 * mm, yy + 2 * mm, f'المستوى {i + 1}', 8.2, False, P_MUTE)
                 self.T(x0 + hw / 2, yy + 2 * mm, p_, 9, True, tcol, 'c'); self.T(x0 + 4 * mm, yy + 2 * mm, ch_, 8.3, False, P_MUTE, 'l')
+        y = y - (9 * mm + max(len(srows), len(rrows), 1) * 6.2 * mm + 2 * mm) - 5 * mm
+        y = self.sec(y, 'المتوسطات المتحركة')
+        _cols = [('7', '#00A152'), ('20', '#2962FF'), ('50', '#F23645'), ('200', '#795548')]
+        for kind, x0 in (('EMA', MG), ('SMA', MG + hw + 5 * mm)):
+            ya = y; self.card(x0, ya, hw, 9 * mm + 4 * 6.2 * mm + 2 * mm)
+            self.T(x0 + hw - 4 * mm, ya - 6.2 * mm, f'{kind} — المتوسط المتحرك', 9.5, True, P_NAVY)
+            yy = ya - 9 * mm
+            for i, (per, hx) in enumerate(_cols):
+                yy -= 6.2 * mm
+                if i % 2 == 0: c.setFillColor(P_TINT); c.rect(x0 + 1 * mm, yy, hw - 2 * mm, 6.2 * mm, fill=1, stroke=0)
+                c.setFillColor(HexColor(hx)); c.rect(x0 + hw - 12 * mm, yy + 2.6 * mm, 8 * mm, 0.5 * mm, fill=1, stroke=0)
+                self.T(x0 + hw - 14 * mm, yy + 2 * mm, f'{kind} {per}', 8.4, True, P_INK)
+                v_ = d[f'{kind}{per}'].iloc[-1]
+                if pd.notna(v_):
+                    v_ = float(v_); up_ = price > v_
+                    self.T(x0 + hw / 2 - 4 * mm, yy + 2 * mm, f'{v_:.2f}', 9, True, P_INK, 'c')
+                    self.T(x0 + 4 * mm, yy + 2 * mm, 'السعر أعلى' if up_ else 'السعر أدنى', 8, False, P_GREEN if up_ else P_RED, 'l')
         self.foot()
 
         # ===== Page 3: indicators =====
@@ -4171,7 +4191,6 @@ class ProReport(Report):
             y = self.para(y, text, PAGE_W - MG - 5 * mm, CW - 8 * mm, 9, 5.8 * mm)
             c.setFillColor(P_GOLD); c.rect(PAGE_W - MG, y + 3 * mm, 1.2 * mm, ystart - y - 3 * mm, fill=1, stroke=0)
             y -= 6 * mm
-        if y > 70 * mm: self._qr_card(MG, 28 * mm, 66 * mm, 30 * mm)
         self.foot()
 
 
