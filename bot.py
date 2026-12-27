@@ -37,7 +37,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
-    MessageHandler, filters, ContextTypes,
+    MessageHandler, filters, ContextTypes, TypeHandler, ApplicationHandlerStop,
 )
 
 try:
@@ -85,6 +85,27 @@ def _load_analyzer_ids() -> set[int]:
     return ids
 
 ANALYZER_ALLOWED_IDS: set[int] = _load_analyzer_ids()
+
+# ─────────────────────────────────────────────────────────────
+# GLOBAL ALLOW-LIST (silent gate)
+# Env var ALLOWED_USERS = comma-separated Telegram user IDs, e.g. 123456789,987654321
+# Listed users get everything; anyone else gets NOTHING (no reply, no chart, no notice).
+# If ALLOWED_USERS is not set, the bot stays open to everyone (a warning is logged).
+# ─────────────────────────────────────────────────────────────
+def _load_allowed_users() -> set[int]:
+    raw = os.environ.get("ALLOWED_USERS", "")
+    return {int(p) for p in (x.strip() for x in raw.replace(";", ",").split(",")) if p.isdigit()}
+
+ALLOWED_USERS: set[int] = _load_allowed_users()
+if not ALLOWED_USERS:
+    logger.warning("ALLOWED_USERS is not set - bot is open to everyone")
+
+async def access_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not ALLOWED_USERS:
+        return
+    user = update.effective_user
+    if user is None or user.id not in ALLOWED_USERS:
+        raise ApplicationHandlerStop  # drop silently
 
 # ─────────────────────────────────────────────────────────────
 # LANGUAGE SYSTEM
@@ -4933,6 +4954,7 @@ LANDING_HTML = (
 
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(TypeHandler(Update, access_gate), group=-1)
     app.add_handler(CommandHandler("start", start_command))
     app.add_handler(CallbackQueryHandler(button_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
