@@ -4043,6 +4043,9 @@ class ProReport(Report):
               ('العائد على حقوق المساهمين', fmt_p(roe)[0] if roe else '-'), ('العائد على الأصول', fmt_p(roa)[0] if roa else '-'),
               ('حجم التداول', fmt_n(safe(info, 'volume'), d=0)[0]), ('قيمة التداول', fmt_n(safe(info, 'tradingValue'), d=0)[0] if safe(info, 'tradingValue') else '-'),
               ('عائد التوزيعات', fmt_p(dy)[0] if dy else '-')]
+        _saudi = str(self.tk).upper().endswith('.SR')
+        if _saudi:   # السوق السعودي: بدون التحليل الأساسي
+            kp = [kp[0], kp[6], kp[7]]
         gw = (CW - 8 * mm) / 3; gh = 19 * mm
         for i, (k, v) in enumerate(kp):
             col_i, row_i = i % 3, i // 3
@@ -4051,7 +4054,7 @@ class ProReport(Report):
             self.T(x + gw / 2, yt - 6 * mm, k, 7.8, False, P_MUTE, 'c')
             vcol = P_RED if (v.startswith('-') and len(v) > 1) else P_INK
             self.T(x + gw / 2, yt - 14 * mm, v, 12.5, True, vcol, 'c')
-        y = y - 3 * (gh + 4 * mm) - 2 * mm
+        y = y - (1 if _saudi else 3) * (gh + 4 * mm) - 2 * mm
         # 52-week bar
         w52h = safe(info, 'fiftyTwoWeekHigh'); w52l = safe(info, 'fiftyTwoWeekLow')
         if w52h and w52l and float(w52h) != float(w52l):
@@ -4180,22 +4183,23 @@ class ProReport(Report):
         self.foot()
 
         # ===== Page 9: fundamentals =====
-        y = self.page('التحليل الأساسي')
-        hw = (CW - 5 * mm) / 2
-        def f2(k): v = safe(info, k); return f'{v:.2f}' if isinstance(v, (int, float)) else '-'
-        val = [('Trailing P/E', f2('trailingPE')), ('Forward P/E', f2('forwardPE')), ('Price / Book', f2('priceToBook')), ('Price / Sales', f2('priceToSalesTrailing12Months')),
-               ('EV / EBITDA', f2('enterpriseToEbitda')), ('EV / Revenue', f2('enterpriseToRevenue')), ('PEG Ratio', f2('pegRatio'))]
-        prof = [('الإيرادات', fmt_n(safe(info, 'totalRevenue'))[0]), ('صافي الدخل', fmt_n(safe(info, 'netIncomeToCommon'))[0]), ('EBITDA', fmt_n(safe(info, 'ebitda'))[0]),
-                ('هامش إجمالي', fmt_p(safe(info, 'grossMargins'))[0]), ('هامش تشغيلي', fmt_p(safe(info, 'operatingMargins'))[0]), ('هامش صافي', fmt_p(safe(info, 'profitMargins'))[0]),
-                ('ROE', fmt_p(safe(info, 'returnOnEquity'))[0]), ('ROA', fmt_p(safe(info, 'returnOnAssets'))[0])]
-        fin = [('إجمالي النقد', fmt_n(safe(info, 'totalCash'))[0]), ('إجمالي الدين', fmt_n(safe(info, 'totalDebt'))[0]), ('Debt / Equity', f2('debtToEquity')),
-               ('Current Ratio', f2('currentRatio')), ('Quick Ratio', f2('quickRatio')), ('القيمة الدفترية للسهم', f2('bookValue'))]
-        div = [('معدل التوزيع', fmt_n(safe(info, 'dividendRate'))[0]), ('عائد التوزيع', fmt_p(safe(info, 'dividendYield'))[0]), ('نسبة التوزيع', fmt_p(safe(info, 'payoutRatio'))[0]),
-               ('الأسهم القائمة', fmt_n(safe(info, 'sharesOutstanding'), d=0)[0]), ('الأسهم الحرة', fmt_n(safe(info, 'floatShares'), d=0)[0])]
-        a = self.kv_card(MG + hw + 5 * mm, y, hw, 'التقييم', val); b = self.kv_card(MG, y, hw, 'الربحية', prof)
-        y = min(a, b) - 5 * mm
-        a = self.kv_card(MG + hw + 5 * mm, y, hw, 'المركز المالي', fin); b = self.kv_card(MG, y, hw, 'التوزيعات والأسهم', div)
-        self.foot()
+        if not _saudi:
+            y = self.page('التحليل الأساسي')
+            hw = (CW - 5 * mm) / 2
+            def f2(k): v = safe(info, k); return f'{v:.2f}' if isinstance(v, (int, float)) else '-'
+            val = [('Trailing P/E', f2('trailingPE')), ('Forward P/E', f2('forwardPE')), ('Price / Book', f2('priceToBook')), ('Price / Sales', f2('priceToSalesTrailing12Months')),
+                   ('EV / EBITDA', f2('enterpriseToEbitda')), ('EV / Revenue', f2('enterpriseToRevenue')), ('PEG Ratio', f2('pegRatio'))]
+            prof = [('الإيرادات', fmt_n(safe(info, 'totalRevenue'))[0]), ('صافي الدخل', fmt_n(safe(info, 'netIncomeToCommon'))[0]), ('EBITDA', fmt_n(safe(info, 'ebitda'))[0]),
+                    ('هامش إجمالي', fmt_p(safe(info, 'grossMargins'))[0]), ('هامش تشغيلي', fmt_p(safe(info, 'operatingMargins'))[0]), ('هامش صافي', fmt_p(safe(info, 'profitMargins'))[0]),
+                    ('ROE', fmt_p(safe(info, 'returnOnEquity'))[0]), ('ROA', fmt_p(safe(info, 'returnOnAssets'))[0])]
+            fin = [('إجمالي النقد', fmt_n(safe(info, 'totalCash'))[0]), ('إجمالي الدين', fmt_n(safe(info, 'totalDebt'))[0]), ('Debt / Equity', f2('debtToEquity')),
+                   ('Current Ratio', f2('currentRatio')), ('Quick Ratio', f2('quickRatio')), ('القيمة الدفترية للسهم', f2('bookValue'))]
+            div = [('معدل التوزيع', fmt_n(safe(info, 'dividendRate'))[0]), ('عائد التوزيع', fmt_p(safe(info, 'dividendYield'))[0]), ('نسبة التوزيع', fmt_p(safe(info, 'payoutRatio'))[0]),
+                   ('الأسهم القائمة', fmt_n(safe(info, 'sharesOutstanding'), d=0)[0]), ('الأسهم الحرة', fmt_n(safe(info, 'floatShares'), d=0)[0])]
+            a = self.kv_card(MG + hw + 5 * mm, y, hw, 'التقييم', val); b = self.kv_card(MG, y, hw, 'الربحية', prof)
+            y = min(a, b) - 5 * mm
+            a = self.kv_card(MG + hw + 5 * mm, y, hw, 'المركز المالي', fin); b = self.kv_card(MG, y, hw, 'التوزيعات والأسهم', div)
+            self.foot()
 
         # ===== Page 10+: review =====
         y = self.page('المراجعة الفنية الشاملة')
@@ -4394,7 +4398,7 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
     mc=mpf.make_marketcolors(up='#089981',down='#F23645',edge='inherit',wick='inherit')
     sty=mpf.make_mpf_style(marketcolors=mc,gridcolor='#F0F3FA',gridstyle='-',facecolor='white',y_on_right=True,rc={'font.size':11,'grid.alpha':1.0,'axes.edgecolor':'#E0E3EB'})
     fig,axes=mpf.plot(df_z,type='candle',style=sty,figsize=(17,10),returnfig=True,volume=False)
-    ax=axes[0]; fig.subplots_adjust(left=0.02,right=0.945,top=0.93,bottom=0.055)
+    ax=axes[0]; fig.subplots_adjust(left=0.02,right=0.945,top=0.90,bottom=0.055)
     for _sp in ('top','left'): ax.spines[_sp].set_visible(False)
     ax.tick_params(colors='#787B86',labelsize=11)
     ax.plot(zb,v,color=C_W,lw=1.5,zorder=6,alpha=0.9); ax.scatter(zb,v,s=70,facecolors='white',edgecolors=C_W,linewidths=1.5,zorder=7)
@@ -4421,7 +4425,7 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
         ax.annotate(f'P{i}  {v[i]:.2f}\n{dt_str}',xy=(zb[i],v[i]),xytext=(dx,dy),textcoords='offset points',ha='center',va='top' if is_low else 'bottom',fontsize=10.5,fontweight='bold',color=label_color,fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=label_color,alpha=0.95,lw=0.6),arrowprops=dict(arrowstyle='-',color=label_color,lw=1.0,ls=(0,(3,2)),shrinkA=0,shrinkB=7,relpos=(0.5,0.0) if not is_low else (0.5,1.0)))
     direction_ar=mar('ولفي صاعد') if is_bull else mar('ولفي هابط')
     FF=[ARABIC_FONT,'DejaVu Sans']
-    ax.set_title(f'{ticker_code}  ·  {mar(company)}  ·  {direction_ar}  ·  {mar(tf_label)}',fontsize=17,fontweight='bold',pad=14,color='#131722',fontfamily=FF,loc='left')
+    ax.set_title(f'{ticker_code}  ·  {mar(company)}  ·  {direction_ar}  ·  {mar(tf_label)}',fontsize=17,fontweight='bold',pad=14,color='#131722',fontfamily=FF,loc='center',bbox=dict(boxstyle='round,pad=0.45',fc='white',ec='#E0E3EB',lw=0.9))
     ax.set_ylabel('')
     bc='#E8F5E9' if is_bull else '#FFEBEE'; bt='#2E7D32' if is_bull else '#C62828'
     info_lines=[mar(company),'-'*22,
@@ -4465,7 +4469,7 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
             axq.text(0.5, 0.10, mar('امسح الرمز لفتح البوت'), ha='center', va='center', fontsize=8, color='#787B86', fontfamily=FF)
     except Exception as _e:
         logger.warning(f'wolfe QR failed: {_e}')
-    buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=130,bbox_inches='tight'); plt.close(fig); buf.seek(0); return buf
+    buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=130,bbox_inches='tight',pad_inches=0.25); plt.close(fig); buf.seek(0); return buf
 
 
 def process_ticker(ticker, period, interval, resample_rule=None):
