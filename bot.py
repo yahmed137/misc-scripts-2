@@ -3152,6 +3152,36 @@ PERIOD_AR = {'1 Day':'يوم','1 Week':'أسبوع','1 Month':'شهر','3 Months
 RISK_AR = {'Daily Volatility':'التذبذب اليومي','Annual Volatility':'التذبذب السنوي','Sharpe Ratio':'نسبة شارب','Sortino Ratio':'نسبة سورتينو','Max Drawdown':'أقصى تراجع','Avg Daily Return':'متوسط العائد اليومي','Best Day':'أفضل يوم','Worst Day':'أسوأ يوم'}
 
 
+
+_BOT_LINK_CACHE = {}
+def get_bot_link():
+    """https://t.me/<username> of this bot (cached; BOT_USERNAME env overrides)."""
+    if 'v' in _BOT_LINK_CACHE:
+        return _BOT_LINK_CACHE['v']
+    name = os.environ.get('BOT_USERNAME', '').strip().lstrip('@')
+    if not name:
+        try:
+            import json as _j
+            with urllib.request.urlopen(f'https://api.telegram.org/bot{BOT_TOKEN}/getMe', timeout=8) as r:
+                name = (_j.loads(r.read().decode()).get('result') or {}).get('username') or ''
+        except Exception as e:
+            logger.warning(f'getMe for QR failed: {e}')
+    link = f'https://t.me/{name}' if name else ''
+    _BOT_LINK_CACHE['v'] = link
+    return link
+
+def make_qr_png(data, box=10):
+    """QR code PNG as BytesIO (None if the qrcode package is missing)."""
+    try:
+        import qrcode
+        q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box, border=1)
+        q.add_data(data); q.make(fit=True)
+        img = q.make_image(fill_color='#1B2A4E', back_color='white').convert('RGB')
+        b = BytesIO(); img.save(b, 'PNG'); b.seek(0); return b
+    except Exception as e:
+        logger.warning(f'QR generation failed: {e}')
+        return None
+
 class Report:
     def __init__(self, path, ticker, info, display_ticker=None):
         self.c = pdfcanvas.Canvas(path, pagesize=A4)
@@ -3234,6 +3264,26 @@ class Report:
         if current_line: lines.append(rtl(' '.join(current_line)))
         return lines
 
+    def _qr_card(self, x, y, w=62*mm, h=30*mm):
+        """Rounded card with the bot QR code (x,y = bottom-left)."""
+        link = get_bot_link()
+        if not link:
+            return
+        qr = make_qr_png(link)
+        if qr is None:
+            return
+        c = self.c
+        c.setFillColor(WHITE); c.setStrokeColor(HexColor('#D8DEE9')); c.setLineWidth(0.8)
+        c.roundRect(x, y, w, h, 6, fill=1, stroke=1)
+        c.setFillColor(TEAL); c.roundRect(x, y, 2.2*mm, h, 1, fill=1, stroke=0)
+        qs = h - 6*mm
+        c.drawImage(ImageReader(qr), x + w - qs - 3*mm, y + 3*mm, qs, qs)
+        c.setFillColor(NAVY); self._font(True, 9)
+        c.drawRightString(x + w - qs - 6*mm, y + h - 9*mm, rtl('البوت على تيليجرام'))
+        c.setFillColor(DGRAY); self._font(False, 7.5)
+        c.drawRightString(x + w - qs - 6*mm, y + h - 15*mm, rtl('امسح الرمز لفتح البوت'))
+        self._font(False, 6.5); c.drawRightString(x + w - qs - 6*mm, y + 5*mm, link.replace('https://', ''))
+
     def cover(self, price, chg, info, rec_txt, rec_color, score):
         c=self.c; self.pn+=1
         c.setFillColor(NAVY); c.rect(0, PAGE_H-78*mm, PAGE_W, 78*mm, fill=1, stroke=0)
@@ -3296,12 +3346,16 @@ class Report:
         y=y_after; y=self._stitle(y,'معلومات الشركة')
         sector=short_text(safe(info,'sector','-') or '-',26); industry=short_text(safe(info,'industry','-') or '-',26)
         items=[('القطاع',sector),('الصناعة',industry),('العملة',safe(info,'currency','SAR') or '-'),('متوسط الحجم',fmt_n(safe(info,'averageVolume'),d=0)[0]),('أعلى 52 أسبوع',fmt_n(safe(info,'fiftyTwoWeekHigh'))[0]),('أدنى 52 أسبوع',fmt_n(safe(info,'fiftyTwoWeekLow'))[0]),('الأسهم القائمة',fmt_n(safe(info,'sharesOutstanding'),d=0)[0]),('الأسهم الحرة',fmt_n(safe(info,'floatShares'),d=0)[0])]
-        half=CW/2
+        half=CW/2; gap=6*mm
         for idx,(lbl,val) in enumerate(items):
-            col=idx%2; row=idx//2; xr=MG+(col+1)*half-5; yy=y-row*18
-            c.setFillColor(NAVY); self._font(True,8.5); c.drawRightString(xr, yy, rtl(f'{lbl}:'))
-            c.setFillColor(TXTDARK); self._font(False,8.5); c.drawRightString(xr-85, yy, tx(val))
-        c.setFillColor(DGRAY); self._font(False,7); c.drawCentredString(PAGE_W/2, 14*mm, rtl('هذا التقرير لأغراض معلوماتية فقط وليس توصية استثمارية.'))
+            col=idx%2; row=idx//2; yy=y-row*17
+            x_hi=PAGE_W-MG-col*half; x_lo=x_hi-half+gap
+            c.setFillColor(NAVY); self._font(True,8.5); c.drawRightString(x_hi, yy, rtl(lbl))
+            c.setFillColor(TXTDARK); self._font(False,8.5); c.drawString(x_lo, yy, tx(val))
+            c.setStrokeColor(HexColor('#E3E8EF')); c.setLineWidth(0.5); c.line(x_lo, yy-5, x_hi, yy-5)
+        self._qr_card(MG, 18*mm)
+        c.setFillColor(DGRAY); self._font(False,7); c.drawRightString(PAGE_W-MG, 28*mm, rtl('هذا التقرير آلي لأغراض معلوماتية فقط وليس توصية استثمارية.'))
+        self._font(False,7); c.drawRightString(PAGE_W-MG, 23*mm, rtl('الأداء السابق لا يضمن النتائج المستقبلية. قم دائماً ببحثك الخاص.'))
         self._foot(); c.showPage()
 
     ########################################################################################
@@ -3502,9 +3556,19 @@ class Report:
                 if y<25*mm: c.showPage(); self._bar('المراجعة الفنية الشاملة (تابع)'); self._foot(); y=PAGE_H-44*mm
                 c.drawRightString(PAGE_W-MG, y, line); y-=line_h
             y-=para_gap+section_gap
+        if y > 56*mm:
+            self._qr_card(MG, 18*mm)
+            tx_right = True
+        else:
+            tx_right = False
         c.setFillColor(DGRAY); self._font(False,6.5)
-        c.drawCentredString(PAGE_W/2, 16*mm, rtl('هذا التقرير آلي لأغراض معلوماتية فقط وليس نصيحة استثمارية.'))
-        c.drawCentredString(PAGE_W/2, 12*mm, rtl('الأداء السابق لا يضمن النتائج المستقبلية. قم دائماً ببحثك الخاص.')); c.showPage()
+        if tx_right:
+            c.drawRightString(PAGE_W-MG, 28*mm, rtl('هذا التقرير آلي لأغراض معلوماتية فقط وليس نصيحة استثمارية.'))
+            c.drawRightString(PAGE_W-MG, 24*mm, rtl('الأداء السابق لا يضمن النتائج المستقبلية. قم دائماً ببحثك الخاص.'))
+        else:
+            c.drawCentredString(PAGE_W/2, 16*mm, rtl('هذا التقرير آلي لأغراض معلوماتية فقط وليس نصيحة استثمارية.'))
+            c.drawCentredString(PAGE_W/2, 12*mm, rtl('الأداء السابق لا يضمن النتائج المستقبلية. قم دائماً ببحثك الخاص.'))
+        c.showPage()
 
     def save(self):
         self.c.save()
