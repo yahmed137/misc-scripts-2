@@ -97,8 +97,13 @@ def _load_allowed_users() -> set[int]:
     raw = os.environ.get("ALLOWED_USERS", "")
     return {int(p) for p in (x.strip() for x in raw.replace(";", ",").split(",")) if p.isdigit()}
 
-ALLOWED_USERS: set[int] = _load_allowed_users()
-if not ALLOWED_USERS:
+# ALLOWED_USERS containing "#" (e.g. ALLOWED_USERS=#) = open mode: every user gets everything.
+ALLOW_ALL: bool = "#" in os.environ.get("ALLOWED_USERS", "")
+ALLOWED_USERS: set[int] = set() if ALLOW_ALL else _load_allowed_users()
+if ALLOW_ALL:
+    ANALYZER_ALLOWED_IDS = set()   # open mode also lifts the analyzer restriction
+    logger.warning('ALLOWED_USERS contains "#" - bot is OPEN to everyone')
+elif not ALLOWED_USERS:
     logger.warning("ALLOWED_USERS is not set - bot is open to everyone")
 
 async def access_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
