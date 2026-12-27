@@ -3244,7 +3244,7 @@ def _spread(levels, lo, hi, gap):
 
 def make_main_chart(d, sup=None, res=None):
     sup = list(sup or [])[:5]; res = list(res or [])[:5]; d = d.tail(150).copy(); N = len(d)
-    fig, a, b = _price_axes((_CW_, 6.2))
+    fig, a, b = _price_axes((_CW_, 5.2))
     _candles(a, d)
     for col, clr, lw in (('SMA7', C_GRN, LW), ('SMA20', C_BLUE, LW), ('SMA50', C_DN, LW), ('SMA200', C_BRN, LW)):
         if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=lw, alpha=1, zorder=5, label=col.replace('SMA', 'SMA '))
@@ -3270,7 +3270,7 @@ def make_main_chart(d, sup=None, res=None):
     return chart_bytes(fig)
 
 
-def _ma_chart(d, cols, size=(_CW_, 5.6)):
+def _ma_chart(d, cols, size=(_CW_, 4.5)):
     d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes(size, vol=False)
     _candles(a, d)
     for col, clr, lbl in cols:
@@ -3295,7 +3295,7 @@ def make_alligator_chart(d):
 
 
 def make_supertrend_chart(d):
-    d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes((_CW_, 5.6), vol=False); _candles(a, d)
+    d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes((_CW_, 4.5), vol=False); _candles(a, d)
     st_val, st_dir = _compute_supertrend(d); x = np.arange(N)
     up = st_val.where(st_dir == 1).values; dn = st_val.where(st_dir == -1).values
     a.plot(x, up, color=C_UP, lw=LW, label=mar('صاعد'), zorder=5); a.plot(x, dn, color=C_DN, lw=LW, label=mar('هابط'), zorder=5)
@@ -3305,7 +3305,7 @@ def make_supertrend_chart(d):
 
 def make_tech_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N)
-    fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 6.4), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
+    fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 5.1), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
     r = d['RSI'].values
     a1.axhspan(70, 100, color=C_DN, alpha=.07); a1.axhspan(0, 30, color=C_UP, alpha=.07)
     a1.plot(x, r, color=C_VIO, lw=LW); [a1.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#B2B5BE'), (30, C_UP))]
@@ -3324,7 +3324,7 @@ def make_tech_chart(d):
 
 
 def make_bb_chart(d):
-    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 6.0)); _candles(a, d)
+    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 5.0)); _candles(a, d)
     a.fill_between(x, d['BB_L'].values, d['BB_U'].values, color=C_BLUE, alpha=.08, zorder=1)
     a.plot(x, d['BB_U'].values, color=C_DN, lw=LW, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=LW, ls='--', label=mar('المتوسط'))
     a.plot(x, d['BB_L'].values, color=C_UP, lw=LW, label=mar('الحد السفلي'))
@@ -3334,7 +3334,7 @@ def make_bb_chart(d):
 
 
 def make_dd_chart(dd):
-    v = dd.values * 100; x = np.arange(len(v)); fig, a = plt.subplots(figsize=(_CW_, 3.3))
+    v = dd.values * 100; x = np.arange(len(v)); fig, a = plt.subplots(figsize=(_CW_, 2.9))
     a.fill_between(x, v, 0, color=C_DN, alpha=.25); a.plot(x, v, color=C_DN, lw=LW)
     i = int(np.argmin(v)); a.scatter([i], [v[i]], color=C_INK, s=28, zorder=6)
     a.annotate(f'{v[i]:.1f}%', xy=(i, v[i]), xytext=(8, 8), textcoords='offset points', fontsize=9, color=C_INK, fontproperties=_fp(True, 9.5))
@@ -3344,7 +3344,7 @@ def make_dd_chart(dd):
 
 
 def make_volume_chart(d):
-    d = d.tail(150).copy(); N = len(d); fig, a = plt.subplots(figsize=(_CW_, 3.4)); x = np.arange(N)
+    d = d.tail(150).copy(); N = len(d); fig, a = plt.subplots(figsize=(_CW_, 3.0)); x = np.arange(N)
     up = d['Close'].values >= d['Open'].values
     a.bar(x, d['Volume'].values, width=.72, color=np.where(up, '#08998166', '#F2364566'), zorder=3)
     a.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=LW, label=mar('متوسط 20 يوم'), zorder=4)
@@ -3353,7 +3353,7 @@ def make_volume_chart(d):
 
 
 def make_ichimoku_chart(d):
-    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 5.8), vol=False); _candles(a, d, .55)
+    d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 4.1), vol=False); _candles(a, d, .55)
     a.plot(x, d['Tenkan'].values, color=C_PINK, lw=LW, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=LW, label=mar('الكيجن (26)'), zorder=5)
     sa = d['Senkou_A'].values; sb = d['Senkou_B'].values; v = ~(np.isnan(sa) | np.isnan(sb))
     if v.sum() > 1:
@@ -3367,39 +3367,34 @@ def make_ichimoku_chart(d):
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return chart_bytes(fig)
 
 
+def pattern_items(d, patterns, limit=6):
+    """Unique candle patterns inside the last 60 bars -> [(no, bar_index, date, name, bullish)] (shared by chart and table)."""
+    dd = d.tail(60); pos = {str(t.date()): i for i, t in enumerate(dd.index)}
+    seen = set(); out = []
+    for date_lbl, ar_name, en_name, bullish in (patterns or []):
+        k = (date_lbl, ar_name)
+        if k in seen or date_lbl not in pos: continue
+        seen.add(k); out.append((pos[date_lbl], date_lbl, ar_name, bullish))
+    out = sorted(out)[-limit:]
+    return [(n, i, dt, nm, b) for n, (i, dt, nm, b) in enumerate(out, 1)]
+
+
 def make_candle_pattern_chart(d, patterns):
-    d = d.tail(60).copy(); N = len(d); x = np.arange(N)
-    pos = {str(t.date()): i for i, t in enumerate(d.index)}
-    items = []
-    for date_lbl, ar_name, en_name, bullish in patterns:
-        i = pos.get(date_lbl)
-        if i is not None: items.append((i, ar_name, date_lbl, bullish))
-    items = sorted(items)[-10:]
-    rows = (len(items) + 1) // 2
-    fig = plt.figure(figsize=(_CW_, 5.0 + (0.34 * rows if rows else 0)))
-    gs = fig.add_gridspec(2, 1, height_ratios=[5.0, max(0.34 * rows, 0.01)], hspace=.16)
-    a = fig.add_subplot(gs[0]); _candles(a, d, .6); _theme(a); _price_fmt(a); _xdates(a, d, 6)
+    d = d.tail(60).copy(); N = len(d)
+    items = pattern_items(d, patterns)
+    fig, a = plt.subplots(figsize=(_CW_, 3.6)); _candles(a, d, .6); _theme(a); _price_fmt(a); _xdates(a, d, 7)
     rng = float(d['High'].max() - d['Low'].min()); a.set_ylim(float(d['Low'].min()) - rng * .12, float(d['High'].max()) + rng * .12)
-    for n, (i, nm, dt, b) in enumerate(items, 1):
-        clr = C_UP if b is True else C_DN if b is False else '#E08A1E'
-        y = float(d['Low'].iloc[i]) - rng * .045 if b is True else float(d['High'].iloc[i]) + rng * .045
+    for n, i, dt, nm, b in items:
+        clr = C_UP if b is True else C_DN if b is False else C_GOLD
+        y = float(d['Low'].iloc[i]) - rng * .05 if b is True else float(d['High'].iloc[i]) + rng * .05
         a.annotate(str(n), xy=(i, y), ha='center', va='center', fontsize=8.5, color='white', fontweight='bold',
-                   bbox=dict(boxstyle='circle,pad=0.28', fc=clr, ec='white', lw=LW), zorder=9)
-    if rows:
-        lg = fig.add_subplot(gs[1]); lg.axis('off'); lg.set_xlim(0, 1); lg.set_ylim(0, rows)
-        for n, (i, nm, dt, b) in enumerate(items, 1):
-            clr = C_UP if b is True else C_DN if b is False else '#E08A1E'
-            col_i, row_i = (n - 1) % 2, (n - 1) // 2; xr = .99 - col_i * .5; yy = rows - row_i - .5
-            lg.text(xr, yy, mar(f'{nm}  ·  {dt}'), ha='right', va='center', fontproperties=_fp(False, 9.5), color=C_INK)
-            lg.annotate(str(n), xy=(xr - .005 - (.40 if True else 0), yy), xycoords='data', ha='center', va='center', fontsize=1, color='none')
-            lg.text(xr + 0.0, yy, '', fontsize=1)
-            lg.scatter([xr - .44], [yy], s=170, color=clr, zorder=3); lg.text(xr - .44, yy, str(n), ha='center', va='center', fontsize=8, color='white', fontweight='bold', zorder=4)
-    fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.04); return chart_bytes(fig)
+                   bbox=dict(boxstyle='circle,pad=0.28', fc=clr, ec='white', lw=1), zorder=9)
+    fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.09); return chart_bytes(fig)
 
 
 def make_cci_willr_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N)
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(_CW_, 5.6), sharex=True, gridspec_kw={'hspace': .14})
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(_CW_, 4.2), sharex=True, gridspec_kw={'hspace': .16})
     cci = d['CCI'].values
     a1.axhspan(100, max(250, np.nanmax(cci) + 10), color=C_DN, alpha=.07); a1.axhspan(min(-250, np.nanmin(cci) - 10), -100, color=C_UP, alpha=.07)
     a1.plot(x, cci, color=C_VIO, lw=LW); [a1.axhline(v, color=c_, lw=.45, ls=(0, (4, 3))) for v, c_ in ((100, C_DN), (0, '#B2B5BE'), (-100, C_UP))]
@@ -4053,7 +4048,7 @@ class ProReport(Report):
 
         # ===== Page 2: chart + levels =====
         y = self.page('الرسم البياني ومستويات الدعم والمقاومة')
-        y = self.chart_card(y, imgs['main'], 108 * mm)
+        y = self.chart_card(y, imgs['main'], 100 * mm)
         y = self.sec(y, 'مستويات الدعم والمقاومة')
         hw = (CW - 5 * mm) / 2
         srows = [(f'{s:.2f}', f'{(s / price - 1) * 100:+.1f}%') for s in sup[:6]]
@@ -4097,13 +4092,19 @@ class ProReport(Report):
                                    (('مؤشر التمساح Alligator', 'alg'), ('مؤشر السوبر تريند Supertrend', 'st')))):
             y = self.page(f'أنظمة الاتجاه ({pg + 1}/2)')
             for ttl, key in pair:
-                y = self.sec(y, ttl); y = self.chart_card(y, imgs[key], 100 * mm)
+                y = self.sec(y, ttl); y = self.chart_card(y, imgs[key], 98 * mm)
             self.foot()
 
         # ===== Page 5: ichimoku + candle patterns =====
         y = self.page('الإيشيموكو ونماذج الشموع')
-        y = self.sec(y, 'مخطط الإيشيموكو'); y = self.chart_card(y, imgs['ichi'], 96 * mm)
-        y = self.sec(y, 'الشموع اليابانية (آخر 60 يوماً) مع النماذج المرصودة'); y = self.chart_card(y, imgs['cpat'], 108 * mm)
+        y = self.sec(y, 'مخطط الإيشيموكو'); y = self.chart_card(y, imgs['ichi'], 84 * mm)
+        y = self.sec(y, 'نماذج الشموع اليابانية المرصودة (آخر 60 يوماً)'); y = self.chart_card(y, imgs['cpat'], 70 * mm)
+        pit = pattern_items(d, patterns)
+        if pit:
+            prow = [('صعودي' if b is True else 'هبوطي' if b is False else 'محايد', dt, f'{n}.  {nm}') for n, i_, dt, nm, b in pit]
+            y = self.table(y, ['التوجه', 'التاريخ', 'النموذج'], prow, [CW * .2, CW * .3, CW * .5], status_col=0, row_h=5.6 * mm,
+                           status_fn=lambda r: 1 if r[0] == 'صعودي' else -1 if r[0] == 'هبوطي' else 0)
+        else: self.T(PAGE_W - MG, y, 'لم يُرصد نموذج شموع بارز خلال آخر 60 يوماً.', 9, False, P_MUTE)
         self.foot()
 
         # ===== Page 6: signals + score =====
@@ -4144,20 +4145,14 @@ class ProReport(Report):
         self.foot()
 
         # ===== Page 8: extra indicators =====
-        y = self.page('مؤشرات إضافية وتباعدات ونماذج الشموع')
-        y = self.chart_card(y, imgs['cci'], 86 * mm)
+        y = self.page('مؤشرات إضافية وتباعدات')
+        y = self.chart_card(y, imgs['cci'], 90 * mm)
         last = d.iloc[-1]
         cci_v = f"{float(last['CCI']):.1f}" if pd.notna(last['CCI']) else '-'; wr_v = f"{float(last['WILLR']):.1f}" if pd.notna(last['WILLR']) else '-'
         y = self.table(y, ['القيمة', 'المؤشر'], [(cci_v, 'CCI (20)'), (wr_v, 'Williams %R (14)')], [CW * .35, CW * .65])
         y = self.sec(y, 'التباعد بين السعر والمؤشرات')
         if divergences: y = self.table(y, ['النوع', 'المؤشر'], [(a, i_) for i_, a, _e in divergences], [CW * .6, CW * .4])
         else: self.T(PAGE_W - MG, y, 'لا يوجد تباعد مرصود.', 9, False, P_MUTE); y -= 8 * mm
-        y = self.sec(y, 'نماذج الشموع اليابانية المرصودة')
-        if patterns:
-            prow = [('صعودي' if b is True else 'هبوطي' if b is False else 'محايد', n_, dt) for dt, n_, _e, b in patterns[-8:]]
-            y = self.table(y, ['التوجه', 'النموذج', 'التاريخ'], prow, [CW * .2, CW * .45, CW * .35], status_col=0,
-                           status_fn=lambda r: 1 if r[0] == 'صعودي' else -1 if r[0] == 'هبوطي' else 0)
-        else: self.T(PAGE_W - MG, y, 'لم يُرصد نموذج شموع بارز.', 9, False, P_MUTE)
         self.foot()
 
         # ===== Page 9: fundamentals =====
