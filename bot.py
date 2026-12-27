@@ -4391,24 +4391,26 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
     df_z=df.iloc[pad_l:pad_r+1].copy(); off=pad_l; zb=[x-off for x in b]; n_z=len(df_z)
     C_W='#0D47A1' if is_bull else '#B71C1C'; C_T='#2E7D32' if is_bull else '#C62828'
     C_24='#E65100'; C_E='#6A1B9A'; C_A='#00695C' if is_bull else '#880E4F'; C_P0='#FF6F00'
-    mc=mpf.make_marketcolors(up='#26A69A',down='#EF5350',edge='inherit',wick='inherit')
-    sty=mpf.make_mpf_style(marketcolors=mc,gridcolor='#EEEEEE',gridstyle='-',facecolor='#FAFBFC',y_on_right=False,rc={'font.size':10,'grid.alpha':0.2})
+    mc=mpf.make_marketcolors(up='#089981',down='#F23645',edge='inherit',wick='inherit')
+    sty=mpf.make_mpf_style(marketcolors=mc,gridcolor='#F0F3FA',gridstyle='-',facecolor='white',y_on_right=True,rc={'font.size':11,'grid.alpha':1.0,'axes.edgecolor':'#E0E3EB'})
     fig,axes=mpf.plot(df_z,type='candle',style=sty,figsize=(17,10),returnfig=True,volume=False)
-    ax=axes[0]; fig.subplots_adjust(left=0.035,right=0.885,top=0.93,bottom=0.055)
-    ax.plot(zb,v,color=C_W,lw=2.5,zorder=6,alpha=0.8); ax.scatter(zb,v,s=120,facecolors='none',edgecolors=C_W,linewidths=2.5,zorder=7)
-    ax.scatter([zb[0]],[v[0]],s=160,facecolors='none',edgecolors=C_P0,linewidths=3,zorder=8)
+    ax=axes[0]; fig.subplots_adjust(left=0.02,right=0.945,top=0.93,bottom=0.055)
+    for _sp in ('top','left'): ax.spines[_sp].set_visible(False)
+    ax.tick_params(colors='#787B86',labelsize=11)
+    ax.plot(zb,v,color=C_W,lw=1.5,zorder=6,alpha=0.9); ax.scatter(zb,v,s=70,facecolors='white',edgecolors=C_W,linewidths=1.5,zorder=7)
+    ax.scatter([zb[0]],[v[0]],s=100,facecolors='white',edgecolors=C_P0,linewidths=2,zorder=8)
     ext=zb[5]+8
     ax.plot([zb[1],ext],[v[1],line_at(ext+off,b[1],v[1],b[3],v[3])],color=C_W,lw=1.0,ls='--',alpha=0.3)
     ax.plot([zb[2],ext],[v[2],line_at(ext+off,b[2],v[2],b[4],v[4])],color=C_24,lw=1.0,ls='--',alpha=0.3)
     fx=np.arange(zb[1],zb[5]+1); f1=[line_at(x+off,b[1],v[1],b[3],v[3]) for x in fx]; f2=[line_at(x+off,b[2],v[2],b[4],v[4]) for x in fx]
     ax.fill_between(fx,f1,f2,alpha=0.04,color=C_W)
     tgt_end_zb=n_z+5
-    ax.plot([zb[1],tgt_end_zb],[v[1],line_at(tgt_end_zb+off,b[1],v[1],b[4],v[4])],color=C_T,lw=3.0,ls='-.',alpha=0.85,zorder=5)
+    ax.plot([zb[1],tgt_end_zb],[v[1],line_at(tgt_end_zb+off,b[1],v[1],b[4],v[4])],color=C_T,lw=1.8,ls='-.',alpha=0.9,zorder=5)
     z_last=min(last_bar-off,n_z-1)
     ax.plot(z_last,target,marker='D',ms=14,color=C_T,markeredgecolor='white',markeredgewidth=2,zorder=9)
     ax.axhline(y=target,color=C_T,lw=0.6,ls=':',alpha=0.25); ax.axhline(y=entry,color=C_E,lw=0.6,ls=':',alpha=0.25)
     arrow_land_zb=min(zb[5]+max(4,(z_last-zb[5])//2),n_z+3); arrow_land_price=line_at(arrow_land_zb+off,b[1],v[1],b[4],v[4])
-    ax.annotate('',xy=(arrow_land_zb,arrow_land_price),xytext=(zb[5],entry),arrowprops=dict(arrowstyle='-|>',color=C_A,lw=3.0,mutation_scale=22,connectionstyle='arc3,rad=0.15' if is_bull else 'arc3,rad=-0.15'),zorder=8)
+    ax.annotate('',xy=(arrow_land_zb,arrow_land_price),xytext=(zb[5],entry),arrowprops=dict(arrowstyle='-|>',color=C_A,lw=1.8,mutation_scale=18,connectionstyle='arc3,rad=0.15' if is_bull else 'arc3,rad=-0.15'),zorder=8)
     price_range=max(v)-min(v); label_offset=price_range*0.08
     pct_y=arrow_land_price+label_offset if is_bull else arrow_land_price-label_offset
     ax.text(arrow_land_zb,pct_y,f'{pct:+.1f}%',fontsize=15,fontweight='bold',color=C_A,ha='center',va='bottom' if is_bull else 'top',fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=C_A,alpha=0.9,lw=0.8),zorder=10)
@@ -4419,7 +4421,7 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
         ax.annotate(f'P{i}  {v[i]:.2f}\n{dt_str}',xy=(zb[i],v[i]),xytext=(dx,dy),textcoords='offset points',ha='center',va='top' if is_low else 'bottom',fontsize=10.5,fontweight='bold',color=label_color,fontfamily=[ARABIC_FONT,'DejaVu Sans'],bbox=dict(boxstyle='round,pad=0.3',fc='white',ec=label_color,alpha=0.95,lw=0.6),arrowprops=dict(arrowstyle='-',color=label_color,lw=1.0,ls=(0,(3,2)),shrinkA=0,shrinkB=7,relpos=(0.5,0.0) if not is_low else (0.5,1.0)))
     direction_ar=mar('ولفي صاعد') if is_bull else mar('ولفي هابط')
     FF=[ARABIC_FONT,'DejaVu Sans']
-    ax.set_title(f'{ticker_code}  |  {mar(company)}  |  {direction_ar}  |  {mar(tf_label)}',fontsize=18,fontweight='bold',pad=16,color='#212121',fontfamily=FF)
+    ax.set_title(f'{ticker_code}  ·  {mar(company)}  ·  {direction_ar}  ·  {mar(tf_label)}',fontsize=17,fontweight='bold',pad=14,color='#131722',fontfamily=FF,loc='left')
     ax.set_ylabel('')
     bc='#E8F5E9' if is_bull else '#FFEBEE'; bt='#2E7D32' if is_bull else '#C62828'
     info_lines=[mar(company),'-'*22,
@@ -4429,14 +4431,38 @@ def plot_wolfe_chart(ticker, df, result, tf_label):
         f"{mar('النسبة')}  :  \u2066{pct:+.1f}%\u2069",
         f"{mar('الفاصل')}  :  {mar(tf_label)}"]
     ax.text(0.01,0.03,'\n'.join(info_lines),transform=ax.transAxes,fontsize=12,fontweight='bold',color=bt,fontfamily=FF,verticalalignment='bottom',horizontalalignment='left',multialignment='right',bbox=dict(boxstyle='round,pad=0.6',facecolor=bc,edgecolor=bt,alpha=0.92,lw=1.2),zorder=10)
-    # QR code of the bot (right column, outside the candles)
+    # TradingView-style last-price tag on the right axis
+    _lc = '#089981' if last_close >= float(df_z['Open'].iloc[-1]) else '#F23645'
+    ax.axhline(last_close, color=_lc, lw=0.7, ls=(0, (2, 2)), alpha=0.8, zorder=3)
+    ax.text(1.0, last_close, f' {last_close:.2f} ', transform=ax.get_yaxis_transform(), ha='left', va='center', fontsize=10.5, fontweight='bold', color='white', bbox=dict(boxstyle='square,pad=0.25', fc=_lc, ec='none'), zorder=11, clip_on=False)
+    # QR code of the bot inside the chart, in the emptiest corner
     try:
         _lk = get_bot_link(); _qb = make_qr_png(_lk, 8) if _lk else None
         if _qb is not None:
             from PIL import Image as _PI
-            axq = fig.add_axes([0.905, 0.835, 0.075, 0.075 * 17 / 10]); axq.imshow(np.array(_PI.open(_qb).convert('RGB'))); axq.axis('off')
-            fig.text(0.9425, 0.825, mar('البوت على تيليجرام'), ha='center', va='top', fontsize=10.5, fontweight='bold', color='#1B2A4E', fontfamily=FF)
-            fig.text(0.9425, 0.805, mar('امسح الرمز لفتح البوت'), ha='center', va='top', fontsize=9, color='#6B7588', fontfamily=FF)
+            fig.canvas.draw()
+            x0_, x1_ = ax.get_xlim(); y0_, y1_ = ax.get_ylim()
+            bb = ax.get_window_extent(); aw_in = bb.width / fig.dpi; ah_in = bb.height / fig.dpi
+            qw = 0.095; qh = qw * aw_in / ah_in * 1.38          # box (axes fraction): QR square + 2 caption lines
+            Hh = df_z['High'].values.astype(float); Ll = df_z['Low'].values.astype(float); xs = np.arange(len(df_z))
+            cands = {'tl': (0.012, 1 - qh - 0.02), 'tr': (1 - qw - 0.012, 1 - qh - 0.02), 'br': (1 - qw - 0.012, 0.02), 'tm': (0.5 - qw / 2, 1 - qh - 0.02)}
+            def _score(cx, cy):
+                xa, xb = x0_ + cx * (x1_ - x0_), x0_ + (cx + qw) * (x1_ - x0_)
+                ya, yb = y0_ + cy * (y1_ - y0_), y0_ + (cy + qh) * (y1_ - y0_)
+                m = (xs >= xa - 1) & (xs <= xb + 1)
+                hit = int(np.sum(m & (Hh >= ya) & (Ll <= yb)))
+                for xx, yy in zip(zb, v):       # wolfe points / labels live around the pivots
+                    if xa - 4 <= xx <= xb + 4 and ya - (y1_ - y0_) * .06 <= yy <= yb + (y1_ - y0_) * .06: hit += 6
+                if xa - 6 <= z_last <= xb + 6 and ya - (y1_ - y0_) * .06 <= target <= yb + (y1_ - y0_) * .06: hit += 6
+                return hit
+            best = min(cands.items(), key=lambda kv: _score(*kv[1]))[1]
+            axq = ax.inset_axes([best[0], best[1], qw, qh], zorder=12)
+            axq.set_xlim(0, 1); axq.set_ylim(0, 1.38); axq.set_xticks([]); axq.set_yticks([])
+            axq.set_facecolor('white')
+            for _sp in axq.spines.values(): _sp.set_color('#E0E3EB'); _sp.set_linewidth(0.8)
+            axq.imshow(np.array(_PI.open(_qb).convert('RGB')), extent=(0.07, 0.93, 0.40, 1.26), aspect='auto', zorder=2)
+            axq.text(0.5, 0.27, mar('البوت على تيليجرام'), ha='center', va='center', fontsize=9, fontweight='bold', color='#131722', fontfamily=FF)
+            axq.text(0.5, 0.10, mar('امسح الرمز لفتح البوت'), ha='center', va='center', fontsize=8, color='#787B86', fontfamily=FF)
     except Exception as _e:
         logger.warning(f'wolfe QR failed: {_e}')
     buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=130,bbox_inches='tight'); plt.close(fig); buf.seek(0); return buf
