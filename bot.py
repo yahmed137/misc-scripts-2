@@ -3151,8 +3151,8 @@ def make_supertrend_chart(d):
 #     (defined after the old make_* functions so these override them)
 # ─────────────────────────────────────────────────────────────
 from matplotlib.ticker import FuncFormatter as _FF
-C_UP, C_DN, C_INK, C_MUTE, C_GRID = '#1E9E62', '#D64545', '#16233F', '#6B7588', '#E6EAF1'
-C_BLUE, C_VIO, C_GOLD, C_PINK = '#2F6FDB', '#8E44AD', '#C8A24A', '#E0457B'
+C_UP, C_DN, C_INK, C_MUTE, C_GRID = '#089981', '#F23645', '#131722', '#787B86', '#F0F3FA'
+C_BLUE, C_VIO, C_GOLD, C_PINK = '#2962FF', '#9C27B0', '#FF9800', '#E91E63'
 _CW_ = 8.4  # figure width (inches) -> text stays readable when scaled into the PDF card
 
 
@@ -3168,19 +3168,19 @@ def _theme(ax, grid=True, right_axis=True):
     for s in ('top', 'left' if right_axis else 'right'):
         ax.spines[s].set_visible(False)
     for s in ('bottom', 'right' if right_axis else 'left'):
-        ax.spines[s].set_color('#C9D1DE')
+        ax.spines[s].set_color('#E0E3EB')
     if right_axis:
         ax.yaxis.tick_right(); ax.yaxis.set_label_position('right')
     ax.tick_params(axis='both', labelsize=8.8, colors=C_MUTE, length=3, width=.6)
     if grid:
-        ax.grid(True, color=C_GRID, lw=.8); ax.set_axisbelow(True)
+        ax.grid(True, color=C_GRID, lw=.7); ax.set_axisbelow(True)
 
 
-def _candles(ax, d, w=.62):
+def _candles(ax, d, w=.7):
     x = np.arange(len(d)); o = d['Open'].values.astype(float); h = d['High'].values.astype(float)
     l = d['Low'].values.astype(float); c = d['Close'].values.astype(float)
     up = c >= o; col = np.where(up, C_UP, C_DN)
-    ax.vlines(x, l, h, colors=col, lw=1.0, zorder=3)
+    ax.vlines(x, l, h, colors=col, lw=.8, zorder=3)
     ax.bar(x, np.maximum(np.abs(c - o), (h.max() - l.min()) * 0.0012), bottom=np.minimum(o, c), width=w, color=col, zorder=4)
     return x
 
@@ -3212,8 +3212,8 @@ def _legend(ax, loc='upper left', ncol=1, fs=9):
 
 def _volume_pane(ax, d):
     x = np.arange(len(d)); up = (d['Close'].values >= d['Open'].values)
-    ax.bar(x, d['Volume'].values, width=.7, color=np.where(up, '#9AD3B8', '#EBA7A7'), zorder=3)
-    ax.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.3, zorder=4)
+    ax.bar(x, d['Volume'].values, width=.7, color=np.where(up, '#08998166', '#F2364566'), zorder=3)
+    ax.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.0, zorder=4)
     _theme(ax); _vol_fmt(ax); ax.tick_params(labelbottom=False)
 
 
@@ -3250,12 +3250,12 @@ def make_main_chart(d, sup=None, res=None):
     ymin = min([lo] + [t[0] for t in levels]); ymax = max([hi] + [t[0] for t in levels]); pad = (ymax - ymin) * .06
     a.set_ylim(ymin - pad, ymax + pad)
     for v, clr, nm in levels:
-        a.axhline(v, color=clr, lw=.9, ls=(0, (4, 3)), alpha=.75, zorder=2)
+        a.axhline(v, color=clr, lw=.7, ls=(0, (4, 3)), alpha=.75, zorder=2)
     ys = _spread([t[0] for t in levels], ymin - pad, ymax + pad, (ymax - ymin) * .045)
     for (v, clr, nm), y in zip(levels, ys):
         _tag(a, N + 1.5, y, f'{nm}  {v:.2f}', clr, 8.4)
         if abs(y - v) > 1e-9: a.plot([N - 1, N + 1.2], [v, y], color=clr, lw=.7, alpha=.8, clip_on=False)
-    last = float(d['Close'].iloc[-1]); a.axhline(last, color=C_INK, lw=.8, alpha=.6, zorder=2)
+    last = float(d['Close'].iloc[-1]); a.axhline(last, color=C_INK, lw=.6, ls=(0, (2, 2)), alpha=.7, zorder=2)
     _theme(a); _price_fmt(a); _xdates(a, d, 6, pad=0)
     a.tick_params(labelbottom=False); a.set_xlim(-1, N + 1)
     _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True); b.set_xlim(-1, N + 1)
@@ -3270,7 +3270,7 @@ def _ma_chart(d, cols, size=(_CW_, 5.6)):
     d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes(size, vol=False)
     _candles(a, d)
     for col, clr, lbl in cols:
-        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=1.5, label=lbl, zorder=5)
+        if col in d and d[col].notna().sum() > 5: a.plot(np.arange(N), d[col].values, color=clr, lw=1.0, label=lbl, zorder=5)
     _theme(a); _price_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 4)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return fig, a, d
 
@@ -3294,7 +3294,7 @@ def make_supertrend_chart(d):
     d = d.tail(150).copy(); N = len(d); fig, a, _ = _price_axes((_CW_, 5.6), vol=False); _candles(a, d)
     st_val, st_dir = _compute_supertrend(d); x = np.arange(N)
     up = st_val.where(st_dir == 1).values; dn = st_val.where(st_dir == -1).values
-    a.plot(x, up, color=C_UP, lw=2, label=mar('صاعد'), zorder=5); a.plot(x, dn, color=C_DN, lw=2, label=mar('هابط'), zorder=5)
+    a.plot(x, up, color=C_UP, lw=1.0, label=mar('صاعد'), zorder=5); a.plot(x, dn, color=C_DN, lw=1.0, label=mar('هابط'), zorder=5)
     _theme(a); _price_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 2)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.08); return chart_bytes(fig)
 
@@ -3304,15 +3304,15 @@ def make_tech_chart(d):
     fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(_CW_, 6.4), sharex=True, gridspec_kw={'height_ratios': [1.1, 1.2, 1], 'hspace': .12})
     r = d['RSI'].values
     a1.axhspan(70, 100, color=C_DN, alpha=.07); a1.axhspan(0, 30, color=C_UP, alpha=.07)
-    a1.plot(x, r, color=C_VIO, lw=1.6); [a1.axhline(v, color=c_, lw=.8, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#9AA5B8'), (30, C_UP))]
+    a1.plot(x, r, color=C_VIO, lw=1.0); [a1.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((70, C_DN), (50, '#B2B5BE'), (30, C_UP))]
     a1.set_ylim(0, 100); a1.set_yticks([30, 50, 70]); _theme(a1); a1.set_title('RSI (14)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _tag(a1, N + .8, r[-1], f'{r[-1]:.1f}', C_VIO, 8.2)
     mh = d['MACD_H'].fillna(0).values
-    a2.bar(x, mh, width=.7, color=np.where(mh >= 0, '#9AD3B8', '#EBA7A7'), zorder=3)
-    a2.plot(x, d['MACD'].values, color=C_BLUE, lw=1.5, label='MACD'); a2.plot(x, d['MACD_Sig'].values, color=C_GOLD, lw=1.5, label=mar('الإشارة'))
-    a2.axhline(0, color='#9AA5B8', lw=.8); _theme(a2); a2.set_title('MACD (12, 26, 9)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3); _legend(a2, 'upper right', 2, 8.5)
+    a2.bar(x, mh, width=.7, color=np.where(mh >= 0, '#08998166', '#F2364566'), zorder=3)
+    a2.plot(x, d['MACD'].values, color=C_BLUE, lw=1.0, label='MACD'); a2.plot(x, d['MACD_Sig'].values, color=C_GOLD, lw=1.0, label=mar('الإشارة'))
+    a2.axhline(0, color='#B2B5BE', lw=.8); _theme(a2); a2.set_title('MACD (12, 26, 9)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3); _legend(a2, 'upper right', 2, 8.5)
     roc = d['ROC12'].values
-    a3.plot(x, roc, color='#00897B', lw=1.5); a3.axhline(0, color='#9AA5B8', lw=.8)
+    a3.plot(x, roc, color='#00897B', lw=1.0); a3.axhline(0, color='#B2B5BE', lw=.8)
     a3.fill_between(x, roc, 0, where=roc >= 0, color=C_UP, alpha=.2); a3.fill_between(x, roc, 0, where=roc < 0, color=C_DN, alpha=.2)
     _theme(a3); a3.set_title('ROC (12)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _xdates(a3, d, 6, pad=0); a3.set_xlim(-1, N + 1)
@@ -3322,8 +3322,8 @@ def make_tech_chart(d):
 def make_bb_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, b = _price_axes((_CW_, 6.0)); _candles(a, d)
     a.fill_between(x, d['BB_L'].values, d['BB_U'].values, color=C_BLUE, alpha=.08, zorder=1)
-    a.plot(x, d['BB_U'].values, color=C_DN, lw=1.3, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=1.3, ls='--', label=mar('المتوسط'))
-    a.plot(x, d['BB_L'].values, color=C_UP, lw=1.3, label=mar('الحد السفلي'))
+    a.plot(x, d['BB_U'].values, color=C_DN, lw=1.0, label=mar('الحد العلوي')); a.plot(x, d['BB_M'].values, color=C_GOLD, lw=1.0, ls='--', label=mar('المتوسط'))
+    a.plot(x, d['BB_L'].values, color=C_UP, lw=1.0, label=mar('الحد السفلي'))
     _theme(a); _price_fmt(a); a.tick_params(labelbottom=False); _legend(a, 'upper left', 3)
     _volume_pane(b, d); _xdates(b, d, 6); b.tick_params(labelbottom=True)
     fig.subplots_adjust(left=.02, right=.93, top=.98, bottom=.07); return chart_bytes(fig)
@@ -3331,7 +3331,7 @@ def make_bb_chart(d):
 
 def make_dd_chart(dd):
     v = dd.values * 100; x = np.arange(len(v)); fig, a = plt.subplots(figsize=(_CW_, 3.3))
-    a.fill_between(x, v, 0, color=C_DN, alpha=.25); a.plot(x, v, color=C_DN, lw=1.4)
+    a.fill_between(x, v, 0, color=C_DN, alpha=.25); a.plot(x, v, color=C_DN, lw=1.0)
     i = int(np.argmin(v)); a.scatter([i], [v[i]], color=C_INK, s=28, zorder=6)
     a.annotate(f'{v[i]:.1f}%', xy=(i, v[i]), xytext=(8, 8), textcoords='offset points', fontsize=9, color=C_INK, fontproperties=_fp(True, 9.5))
     _theme(a); a.yaxis.set_major_formatter(_FF(lambda t, p: f'{t:.0f}%')); a.set_xlim(-1, len(v))
@@ -3342,15 +3342,15 @@ def make_dd_chart(dd):
 def make_volume_chart(d):
     d = d.tail(150).copy(); N = len(d); fig, a = plt.subplots(figsize=(_CW_, 3.4)); x = np.arange(N)
     up = d['Close'].values >= d['Open'].values
-    a.bar(x, d['Volume'].values, width=.72, color=np.where(up, '#9AD3B8', '#EBA7A7'), zorder=3)
-    a.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.7, label=mar('متوسط 20 يوم'), zorder=4)
+    a.bar(x, d['Volume'].values, width=.72, color=np.where(up, '#08998166', '#F2364566'), zorder=3)
+    a.plot(x, d['Volume'].rolling(20, min_periods=1).mean().values, color=C_BLUE, lw=1.0, label=mar('متوسط 20 يوم'), zorder=4)
     _theme(a); _vol_fmt(a); _xdates(a, d, 6); _legend(a, 'upper left', 1)
     fig.subplots_adjust(left=.02, right=.93, top=.97, bottom=.1); return chart_bytes(fig)
 
 
 def make_ichimoku_chart(d):
     d = d.tail(150).copy(); N = len(d); x = np.arange(N); fig, a, _ = _price_axes((_CW_, 5.8), vol=False); _candles(a, d, .55)
-    a.plot(x, d['Tenkan'].values, color=C_PINK, lw=1.3, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=1.3, label=mar('الكيجن (26)'), zorder=5)
+    a.plot(x, d['Tenkan'].values, color=C_PINK, lw=1.0, label=mar('التنكن (9)'), zorder=5); a.plot(x, d['Kijun'].values, color=C_BLUE, lw=1.0, label=mar('الكيجن (26)'), zorder=5)
     sa = d['Senkou_A'].values; sb = d['Senkou_B'].values; v = ~(np.isnan(sa) | np.isnan(sb))
     if v.sum() > 1:
         a.fill_between(x[v], sa[v], sb[v], where=sa[v] >= sb[v], color=C_UP, alpha=.18, label=mar('سحابة صاعدة'), zorder=1)
@@ -3398,11 +3398,11 @@ def make_cci_willr_chart(d):
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(_CW_, 5.6), sharex=True, gridspec_kw={'hspace': .14})
     cci = d['CCI'].values
     a1.axhspan(100, max(250, np.nanmax(cci) + 10), color=C_DN, alpha=.07); a1.axhspan(min(-250, np.nanmin(cci) - 10), -100, color=C_UP, alpha=.07)
-    a1.plot(x, cci, color=C_VIO, lw=1.5); [a1.axhline(v, color=c_, lw=.8, ls=(0, (4, 3))) for v, c_ in ((100, C_DN), (0, '#9AA5B8'), (-100, C_UP))]
+    a1.plot(x, cci, color=C_VIO, lw=1.0); [a1.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((100, C_DN), (0, '#B2B5BE'), (-100, C_UP))]
     _theme(a1); a1.set_title('CCI (20)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3); _tag(a1, N + .8, cci[-1], f'{cci[-1]:.0f}', C_VIO, 8.2)
     wr = d['WILLR'].values
     a2.axhspan(-20, 0, color=C_DN, alpha=.07); a2.axhspan(-100, -80, color=C_UP, alpha=.07)
-    a2.plot(x, wr, color='#0097A7', lw=1.5); [a2.axhline(v, color=c_, lw=.8, ls=(0, (4, 3))) for v, c_ in ((-20, C_DN), (-50, '#9AA5B8'), (-80, C_UP))]
+    a2.plot(x, wr, color='#0097A7', lw=1.0); [a2.axhline(v, color=c_, lw=.6, ls=(0, (4, 3))) for v, c_ in ((-20, C_DN), (-50, '#B2B5BE'), (-80, C_UP))]
     a2.set_ylim(-102, 2); _theme(a2); a2.set_title('Williams %R (14)', loc='left', fontproperties=_fp(True, 10), color=C_INK, pad=3)
     _tag(a2, N + .8, wr[-1], f'{wr[-1]:.0f}', '#0097A7', 8.2); _xdates(a2, d, 6); a2.set_xlim(-1, N + 1)
     fig.subplots_adjust(left=.02, right=.93, top=.96, bottom=.07); return chart_bytes(fig)
